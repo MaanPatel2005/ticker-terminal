@@ -28,6 +28,9 @@ class SymbolDirectory:
     def get(self, symbol: str) -> SymbolInfo | None:
         return self._by_symbol.get(self.normalize(symbol))
 
+    def all(self) -> list[SymbolInfo]:
+        return list(self._by_symbol.values())
+
     def __len__(self) -> int:
         return len(self._by_symbol)
 

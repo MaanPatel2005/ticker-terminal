@@ -3,6 +3,7 @@
 Optional sources switch on when configured in backend/.env:
 - FINNHUB_API_KEY: news (primary), quote and profile fallback
 - SEC_USER_AGENT: official SEC EDGAR financial statements (primary)
+- FRED_API_KEY: official FRED API (the public CSV download is used otherwise)
 Tests replace these with fakes via app.dependency_overrides.
 """
 
@@ -12,16 +13,20 @@ from pathlib import Path
 from app.core.cache import TTLCache
 from app.core.config import get_settings
 from app.providers.base import (
+    EconProvider,
     FinancialsProvider,
     MarketDataProvider,
     NewsProvider,
     ProfileProvider,
 )
 from app.providers.finnhub_provider import FinnhubProvider
+from app.providers.fred_provider import FredApiProvider, FredCsvProvider
 from app.providers.sec_edgar_provider import SecEdgarProvider
 from app.providers.yfinance_provider import YFinanceProvider
 from app.services.company import CompanyService
+from app.services.econ import EconService
 from app.services.market_data import MarketDataService
+from app.services.market_overview import MarketOverviewService
 from app.services.news import NewsService
 from app.services.symbols import SymbolDirectory
 
@@ -72,3 +77,17 @@ def get_news_service() -> NewsService:
         providers.append(finnhub)
     providers.append(_yfinance())
     return NewsService(providers, get_symbol_directory(), TTLCache(max_entries=256))
+
+
+@lru_cache
+def get_market_overview_service() -> MarketOverviewService:
+    return MarketOverviewService([_yfinance()], get_symbol_directory(), TTLCache(max_entries=64))
+
+
+@lru_cache
+def get_econ_service() -> EconService:
+    providers: list[EconProvider] = []
+    if key := get_settings().fred_api_key:
+        providers.append(FredApiProvider(key))
+    providers.append(FredCsvProvider())
+    return EconService(providers, TTLCache(max_entries=128))

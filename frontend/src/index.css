@@ -27,6 +27,7 @@
   --series-3: #a3a3a3;
   --series-4: #b45309;
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.05);
+  --heat-max: 70%;
   color-scheme: light;
 }
 
@@ -48,6 +49,7 @@
   --series-3: #5c5c62;
   --series-4: #e2a336;
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.4);
+  --heat-max: 55%;
   color-scheme: dark;
 }
 

@@ -71,6 +71,29 @@ export function formatRelative(date: Date, now: Date = new Date()): string {
   return partsInET(date, { month: 'short', day: 'numeric' })
 }
 
+/** "7h 55m", "12m", "2d 4h" until a moment. */
+export function formatCountdown(target: Date, now: Date = new Date()): string {
+  const minutes = Math.max(0, Math.round((target.getTime() - now.getTime()) / 60_000))
+  const days = Math.floor(minutes / 1440)
+  const hours = Math.floor((minutes % 1440) / 60)
+  const mins = minutes % 60
+  if (days > 0) return `${days}d ${hours}h`
+  if (hours > 0) return `${hours}h ${mins}m`
+  return `${mins}m`
+}
+
+/** "Nov 2026" for monthly data, "Dec 18, 2026" for daily. */
+export function formatDate(iso: string, monthly = false): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  const date = new Date(Date.UTC(y, m - 1, d))
+  return date.toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    ...(monthly ? {} : { day: 'numeric' }),
+    year: 'numeric',
+  })
+}
+
 /** Tailwind text class for a change: green up, red down, muted flat. */
 export function trendClass(value: number): string {
   if (value > 0) return 'text-up'

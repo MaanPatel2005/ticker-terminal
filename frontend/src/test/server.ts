@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 
 import { makeHistory, makeNews, makeProfile, makeQuote, makeStatement, SYMBOLS } from './fixtures'
+import { CURVES, ECON, INDICES, SECTORS, SNAPSHOT, STATUS } from './overviewFixtures'
 
 /** Default fake backend used by every test (override per test with server.use). */
 export const handlers = [
@@ -60,6 +61,18 @@ handlers.push(
     const symbol = new URL(request.url).searchParams.get('symbol')
     return HttpResponse.json(makeNews(symbol ?? 'Market'))
   }),
+)
+
+handlers.push(
+  http.get('/api/market/status', () => HttpResponse.json(STATUS)),
+  http.get('/api/market/indices', () => HttpResponse.json(INDICES)),
+  http.get('/api/market/sectors', () => HttpResponse.json(SECTORS)),
+  http.get('/api/market/snapshot', () => HttpResponse.json(SNAPSHOT)),
+  http.get('/api/econ/overview', () => HttpResponse.json(ECON)),
+  http.get('/api/econ/series/:key', ({ params }) =>
+    HttpResponse.json(ECON.find((s) => s.id === params.key) ?? ECON[0]),
+  ),
+  http.get('/api/econ/yield-curve', () => HttpResponse.json(CURVES)),
 )
 
 export const server = setupServer(...handlers)

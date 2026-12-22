@@ -4,7 +4,7 @@ The rest of the app only talks to this interface, so a broken or rate-limited
 provider can be swapped or used as a fallback without touching other code.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 
 from app.schemas.company import (
@@ -15,6 +15,7 @@ from app.schemas.company import (
     StatementKind,
 )
 from app.schemas.market import Bar, Quote, SymbolInfo
+from app.schemas.overview import EconPoint
 
 
 class ProviderError(Exception):
@@ -57,4 +58,20 @@ class NewsProvider(Protocol):
 
     def get_news(self, symbol: str | None, limit: int) -> list[NewsItem]:
         """Company news, or general market news when symbol is None. Newest first."""
+        ...
+
+
+class BatchBarsProvider(Protocol):
+    name: str
+
+    def get_quote(self, symbol: str) -> Quote: ...
+
+    def get_daily_bars(self, symbols: list[str], period: str) -> dict[str, list[Bar]]: ...
+
+
+class EconProvider(Protocol):
+    name: str
+
+    def get_series(self, series_id: str, start: date) -> list[EconPoint]:
+        """Observations from `start` onward, oldest first. Missing values are skipped."""
         ...

@@ -18,8 +18,8 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 | 0 | Foundation, tooling, CI | ✅ Done |
 | 1 | Search, quotes & charts | ✅ Done |
 | 2 | Company pages & news | ✅ Done |
-| 3 | Market overview & economic data | ⏳ Next |
-| 4 | Paper trading & watchlists | |
+| 3 | Market overview & economic data | ✅ Done |
+| 4 | Paper trading & watchlists | ⏳ Next |
 | 5 | Screener | |
 | 6 | Alerts | |
 | 7 | Scaling, Docker & hardening | |
@@ -42,6 +42,11 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
   forward P/E, EPS, dividend yield, beta), and ETF facts (expense ratio, fund assets)
 - **Financial statements:** income statement, balance sheet, and cash flow, annual or quarterly
 - **News** for each stock and for the market
+- **Market page:** major indices, S&P 500 breadth, top gainers / losers / most active, sector
+  returns over 1D / 1W / 1M / YTD, and a heat map of all 503 stocks
+- **Economy page:** the Treasury yield curve (today, a month ago, a year ago) and the Fed funds
+  rate, inflation, unemployment, GDP growth, 10-year yield, and 10Y–2Y spread with history
+- **Market clock** in the top bar: open, pre-market, after hours, or closed, with a countdown
 - **Home market snapshot:** S&P 500 chart, the 11 sectors ranked by today's move, market news,
   popular tickers
 - **"?" help** next to every financial term: what it is, how it's calculated, why it matters
@@ -59,7 +64,7 @@ cd backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env            # optional: Finnhub key (news) and SEC contact string (filings)
+cp .env.example .env            # optional: Finnhub key, SEC contact string, FRED key
 uvicorn app.main:app --reload
 ```
 
@@ -103,6 +108,8 @@ PLAN.md     Requirements, decisions, and roadmap
 - Market data: Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance), personal use only
 - Financial statements: [SEC EDGAR](https://www.sec.gov/edgar) XBRL company facts (optional)
 - News: [Finnhub](https://finnhub.io) (optional) and Yahoo Finance
+- Economic data: [FRED](https://fred.stlouisfed.org), Federal Reserve Bank of St. Louis
+- Market calendar: [pandas-market-calendars](https://github.com/rsheftel/pandas_market_calendars)
 - Design pass guided by [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky
 
 ## License
