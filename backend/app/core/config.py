@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     app_name: str = "Ticker Terminal API"
-    version: str = "0.0.1"
+    version: str = "0.1.0"
     environment: str = "development"
     log_level: str = "INFO"
     # Origins allowed to call the API from a browser (the Vite dev server).

@@ -3,15 +3,13 @@ interface Props {
   phase: number
 }
 
-/** Stand-in for pages that later phases will build. */
+/** Stand-in for pages that later phases build. */
 export function PlaceholderPage({ title, phase }: Props) {
   return (
-    <section className="max-w-2xl">
-      <h1 className="text-4xl font-semibold tracking-tight">{title}</h1>
-      <p className="mt-3 text-base text-muted">
-        {phase > 0
-          ? `Coming in Phase ${phase}. See PLAN.md for details.`
-          : "We couldn't find that page."}
+    <section className="max-w-2xl py-4">
+      <h1 className="text-3xl font-medium">{title}</h1>
+      <p className="mt-3 text-secondary">
+        {phase > 0 ? `Planned for Phase ${phase}` : 'This page does not exist'}
       </p>
     </section>
   )

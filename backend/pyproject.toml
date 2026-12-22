@@ -12,6 +12,12 @@ python_version = "3.13"
 strict = true
 packages = ["app"]
 
+[[tool.mypy.overrides]]
+# These libraries ship without type information.
+module = ["yfinance.*", "pandas.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning:yfinance.*", "ignore::DeprecationWarning:starlette.*"]

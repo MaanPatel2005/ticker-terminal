@@ -1,102 +1,92 @@
-import { useState } from 'react'
+import { HelpTip } from '../components/HelpTip'
+import { QuoteList } from '../components/QuoteList'
+import { QuotePanel } from '../components/QuotePanel'
+import { useQuotes } from '../hooks/market'
 
-import { Card } from '../components/Card'
-import { RangeSelector } from '../components/RangeSelector'
-import type { Range } from '../components/ranges'
+const POPULAR = ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA', 'QQQ']
 
-const STARTING_CASH = 100_000
+const SECTORS: Record<string, string> = {
+  XLK: 'Technology',
+  XLF: 'Financials',
+  XLV: 'Health care',
+  XLY: 'Consumer discretionary',
+  XLP: 'Consumer staples',
+  XLE: 'Energy',
+  XLI: 'Industrials',
+  XLB: 'Materials',
+  XLU: 'Utilities',
+  XLRE: 'Real estate',
+  XLC: 'Communication services',
+}
 
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-
-const UPCOMING = [
-  {
-    title: 'Quotes & charts',
-    phase: 1,
-    text: 'Search any S&P 500 stock or ETF and view its chart.',
-  },
-  { title: 'Market overview', phase: 3, text: 'Indices, sectors, top movers, and a heat map.' },
-  { title: 'Paper trading', phase: 4, text: 'Trade with $100,000 of virtual cash.' },
-]
-
+/** Market snapshot: the S&P 500 chart, sector moves, and popular tickers. */
 export function HomePage() {
-  const [range, setRange] = useState<Range>('1D')
+  const popular = useQuotes(POPULAR)
+  const sectors = useQuotes(Object.keys(SECTORS))
+  const sortedSectors = [...(sectors.data ?? [])].sort(
+    (a, b) => b.change_percent - a.change_percent,
+  )
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
-      {/* Main column */}
-      <div>
-        <p className="text-sm font-medium text-muted">Paper account value</p>
-        <h1 className="num mt-1 text-5xl font-semibold tracking-tight">
-          {usd.format(STARTING_CASH)}
-        </h1>
-        <p className="num mt-2 text-sm font-medium text-muted">
-          {usd.format(0)} (0.00%) <span className="font-normal">Today</span>
-        </p>
+    <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="min-w-0">
+        <QuotePanel
+          symbol="SPY"
+          heading={
+            <span className="inline-flex items-center gap-1">
+              S&amp;P 500 · SPY <HelpTip term="etf" />
+            </span>
+          }
+        />
 
-        {/* Chart placeholder — the real chart arrives in Phase 1 */}
-        <div className="relative mt-6 h-72" aria-label="Chart placeholder">
-          <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="h-full w-full">
-            <line
-              x1="0"
-              y1="20"
-              x2="100"
-              y2="20"
-              stroke="var(--accent)"
-              strokeWidth="0.6"
-              vectorEffect="non-scaling-stroke"
-              style={{ strokeWidth: 2 }}
-            />
-            <line
-              x1="0"
-              y1="20"
-              x2="100"
-              y2="20"
-              stroke="var(--muted)"
-              strokeDasharray="1 2"
-              vectorEffect="non-scaling-stroke"
-              opacity="0.4"
-            />
-          </svg>
-          <span className="absolute inset-x-0 top-1/2 mt-4 text-center text-xs text-muted">
-            Live charts arrive in Phase 1
-          </span>
-        </div>
-
-        <RangeSelector value={range} onChange={setRange} />
-
-        <div className="flex items-center justify-between border-b border-border py-5">
-          <span className="font-semibold">Buying power</span>
-          <span className="num font-semibold">{usd.format(STARTING_CASH)}</span>
-        </div>
-
-        <h2 className="mt-10 text-2xl font-semibold tracking-tight">Coming up</h2>
-        <ul className="mt-2 divide-y divide-border">
-          {UPCOMING.map((item) => (
-            <li key={item.title} className="flex items-start justify-between gap-4 py-4">
-              <div>
-                <div className="font-semibold">{item.title}</div>
-                <div className="mt-0.5 text-sm text-muted">{item.text}</div>
-              </div>
-              <span className="shrink-0 rounded-full bg-surface px-3 py-1 text-xs font-semibold text-muted">
-                Phase {item.phase}
-              </span>
-            </li>
-          ))}
-        </ul>
-
-        <p className="mt-10 text-xs text-muted">
-          Educational project. Data is free and delayed. Not financial advice.
-        </p>
+        <section aria-labelledby="sectors" className="mt-12">
+          <h2 id="sectors" className="flex items-center gap-1 text-xl font-medium">
+            Sectors today <HelpTip term="sector" />
+          </h2>
+          <p className="mt-1 text-sm text-secondary">
+            The 11 S&amp;P 500 sectors, tracked by their SPDR sector ETFs, ranked by change since
+            the previous close
+          </p>
+          <div className="mt-4">
+            {sortedSectors.length ? (
+              <QuoteList quotes={sortedSectors} labels={SECTORS} showBars />
+            ) : (
+              <ListPlaceholder rows={11} failed={sectors.isError} />
+            )}
+          </div>
+        </section>
       </div>
 
-      {/* Right rail */}
       <aside className="lg:sticky lg:top-24 lg:self-start">
-        <Card title="Watchlist">
-          <p className="text-sm text-muted">
-            Your watchlist will show here, with live prices and mini charts, in Phase 4.
-          </p>
-        </Card>
+        <section
+          aria-labelledby="popular"
+          className="rounded-2xl border border-hairline bg-card px-5 py-4"
+        >
+          <h2 id="popular" className="text-[15px] font-medium">
+            Popular
+          </h2>
+          <div className="mt-2">
+            {popular.data?.length ? (
+              <QuoteList quotes={popular.data} />
+            ) : (
+              <ListPlaceholder rows={POPULAR.length} failed={popular.isError} />
+            )}
+          </div>
+        </section>
       </aside>
     </div>
+  )
+}
+
+function ListPlaceholder({ rows, failed }: { rows: number; failed: boolean }) {
+  if (failed) return <p className="py-4 text-sm text-muted">Quotes are unavailable right now</p>
+  return (
+    <ul aria-label="Loading quotes" className="divide-y divide-hairline">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="flex h-14 items-center">
+          <span className="h-3 w-32 rounded bg-raised" />
+        </li>
+      ))}
+    </ul>
   )
 }

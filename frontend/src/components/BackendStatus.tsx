@@ -1,23 +1,23 @@
 import { useHealth } from '../hooks/useHealth'
 
-/** Small dot showing whether the backend API is reachable. */
+/** Quiet dot: green when the API answers, red when it does not. */
 export function BackendStatus() {
   const { data, isPending, isError } = useHealth()
 
   let dot = 'bg-muted'
-  let label = 'Connecting…'
+  let label = 'Connecting to API'
   if (isError) {
     dot = 'bg-down'
     label = 'Backend offline'
   } else if (!isPending && data.status === 'ok') {
     dot = 'bg-up'
-    label = `API v${data.version}`
+    label = `API connected (v${data.version})`
   }
 
   return (
-    <div role="status" title={label} className="flex items-center gap-2 text-xs text-muted">
-      <span aria-hidden className={`h-2 w-2 rounded-full ${dot}`} />
-      <span className="sr-only xl:not-sr-only">{label}</span>
-    </div>
+    <span role="status" title={label} className="grid h-9 w-6 place-items-center">
+      <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+      <span className="sr-only">{label}</span>
+    </span>
   )
 }
