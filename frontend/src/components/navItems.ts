@@ -13,5 +13,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/watchlists', label: 'Watchlists', phase: 4 },
   { path: '/screener', label: 'Screener', phase: 5 },
   { path: '/alerts', label: 'Alerts', phase: 6 },
-  { path: '/settings', label: 'Settings', phase: 4 },
 ]
+
+/** Shown as a gear icon in the top bar rather than a text link. */
+export const SETTINGS_ITEM: NavItem = { path: '/settings', label: 'Settings', phase: 4 }
