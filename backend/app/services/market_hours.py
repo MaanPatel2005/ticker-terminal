@@ -1,30 +1,46 @@
 """NYSE trading sessions: open, pre-market, after-hours, or closed.
 
 Uses the official exchange calendar (holidays and early closes included) from
-pandas-market-calendars. Extended hours: 4:00-9:30 AM and 4:00-8:00 PM ET.
+pandas-market-calendars, including each day's extended-hours window: normally
+4:00-9:30 AM and 4:00-8:00 PM ET, but shorter on early-close days (for example
+after hours ends at 5:00 PM on Christmas Eve).
 """
 
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
 from functools import lru_cache
+from typing import NamedTuple
 
 import pandas_market_calendars as mcal
 
 from app.schemas.overview import MarketStatus, SessionState
 from app.services.ranges import MARKET_TZ
 
-PRE_MARKET_START = time(4, 0)
-AFTER_HOURS_END = time(20, 0)
-REGULAR_CLOSE = time(16, 0)
+REGULAR_CLOSE_HOUR = 16
+
+
+class Session(NamedTuple):
+    pre: datetime
+    open: datetime
+    close: datetime
+    post: datetime
 
 
 @lru_cache(maxsize=16)
-def _sessions(around: date) -> list[tuple[datetime, datetime]]:
-    """Regular sessions from a week before to three weeks after `around` (UTC)."""
+def _sessions(around: date) -> list[Session]:
+    """Sessions from a week before to three weeks after `around` (UTC times)."""
     schedule = mcal.get_calendar("NYSE").schedule(
-        start_date=around - timedelta(days=7), end_date=around + timedelta(days=21)
+        start_date=around - timedelta(days=7),
+        end_date=around + timedelta(days=21),
+        start="pre",
+        end="post",
     )
     return [
-        (row.market_open.to_pydatetime(), row.market_close.to_pydatetime())
+        Session(
+            row.pre.to_pydatetime(),
+            row.market_open.to_pydatetime(),
+            row.market_close.to_pydatetime(),
+            row.post.to_pydatetime(),
+        )
         for row in schedule.itertuples()
     ]
 
@@ -34,24 +50,24 @@ def market_status(now: datetime | None = None) -> MarketStatus:
     local = now.astimezone(MARKET_TZ)
     sessions = _sessions(local.date())
 
-    today = next((s for s in sessions if s[0].astimezone(MARKET_TZ).date() == local.date()), None)
-    upcoming = [s for s in sessions if s[0] > now]
-    next_open = upcoming[0][0] if upcoming else None
+    today = next((s for s in sessions if s.open.astimezone(MARKET_TZ).date() == local.date()), None)
+    upcoming = [s for s in sessions if s.open > now]
+    next_open = upcoming[0].open if upcoming else None
 
     state: SessionState
-    if today and today[0] <= now < today[1]:
+    if today and today.open <= now < today.close:
         state = "open"
-        next_close: datetime | None = today[1]
+        next_close: datetime | None = today.close
     else:
-        next_close = upcoming[0][1] if upcoming else None
-        if today and now < today[0] and local.time() >= PRE_MARKET_START:
+        next_close = upcoming[0].close if upcoming else None
+        if today and today.pre <= now < today.open:
             state = "pre"
-        elif today and now >= today[1] and local.time() < AFTER_HOURS_END:
+        elif today and today.close <= now < today.post:
             state = "post"
         else:
             state = "closed"
 
-    early = bool(today and today[1].astimezone(MARKET_TZ).time() < REGULAR_CLOSE)
+    early = bool(today and today.close.astimezone(MARKET_TZ).hour < REGULAR_CLOSE_HOUR)
     return MarketStatus(
         state=state,
         is_open=state == "open",

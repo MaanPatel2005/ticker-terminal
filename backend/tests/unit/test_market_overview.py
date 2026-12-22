@@ -35,6 +35,13 @@ def test_period_returns() -> None:
     assert returns["YTD"] == pytest.approx((124 / 123 - 1) * 100)
 
 
+def test_ytd_baseline_when_the_prior_year_ended_on_a_weekend() -> None:
+    # Dec 2023 ended on a Friday (Dec 29). On Dec 30, 2024 the baseline is that close.
+    friday = datetime(2023, 12, 29, tzinfo=MARKET_TZ)
+    bars = daily([50.0], friday) + daily([55.0], datetime(2024, 12, 30, tzinfo=MARKET_TZ))
+    assert period_returns(bars)["YTD"] == pytest.approx(10)
+
+
 def test_period_returns_with_short_history() -> None:
     returns = period_returns(daily([10.0, 11.0], datetime(2026, 6, 1, tzinfo=MARKET_TZ)))
     assert returns["1W"] is None
@@ -121,7 +128,7 @@ def test_sectors_cover_all_eleven_and_are_cached() -> None:
     s.sectors()
     assert [x.symbol for x in sectors] == list(SECTORS)
     assert sectors[0].returns["1D"] == pytest.approx((109 / 108 - 1) * 100)
-    assert provider.calls == ["1y"]
+    assert provider.calls == ["2y"]  # two years so the YTD baseline is always included
 
 
 def test_snapshot_uses_only_stocks() -> None:

@@ -58,3 +58,42 @@ def test_naive_dates_are_treated_as_new_york_midnight(monkeypatch: pytest.Monkey
     )
     bars = YFinanceProvider().get_daily_bars(["AAPL"], "5d")
     assert [market_date(b.time).isoformat() for b in bars["AAPL"]] == ["2026-06-11", "2026-06-12"]
+
+
+def test_batch_downloads_never_overlap(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Regression: yf.download shares one result buffer, so two concurrent batches
+    # (sectors + snapshot on the Market page) could mix results.
+    import threading
+    import time
+
+    active, peak = 0, 0
+    guard = threading.Lock()
+
+    def slow_download(tickers: list[str], **kwargs: Any) -> pd.DataFrame:
+        nonlocal active, peak
+        with guard:
+            active += 1
+            peak = max(peak, active)
+        time.sleep(0.05)
+        with guard:
+            active -= 1
+        return frame({t: [1.0, 2.0] for t in tickers})
+
+    monkeypatch.setattr(yfinance_provider.yf, "download", slow_download)
+    provider = YFinanceProvider()
+    results: dict[str, Any] = {}
+    threads = [
+        threading.Thread(target=lambda n=n: results.update({n: provider.get_daily_bars([n], "5d")}))
+        for n in ("XLK", "AAPL", "MSFT")
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert peak == 1
+    assert {n: list(r) for n, r in results.items()} == {
+        "XLK": ["XLK"],
+        "AAPL": ["AAPL"],
+        "MSFT": ["MSFT"],
+    }

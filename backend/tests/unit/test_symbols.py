@@ -31,4 +31,5 @@ def test_real_symbol_file_loads() -> None:
     assert len(real) > 500
     assert real.get("AAPL") is not None
     assert real.get("SPY") is not None
+    assert real.get("ONEQ") is not None  # the Nasdaq Composite card links here
     assert real.search("apple")[0].symbol == "AAPL"

@@ -10,14 +10,17 @@ from app.providers.sec_edgar_provider import (
     BASE_URL,
     SecEdgarProvider,
     build_statement,
+    merge_company_facts,
     parse_facts,
     quarterly_values,
 )
 from tests.fakes import SYMBOLS
 
 
-def fact(start: str | None, end: str, val: float, filed: str = "2026-01-30") -> dict[str, Any]:
-    entry: dict[str, Any] = {"end": end, "val": val, "filed": filed, "form": "10-Q"}
+def fact(
+    start: str | None, end: str, val: float, filed: str = "2026-01-30", form: str = "10-Q"
+) -> dict[str, Any]:
+    entry: dict[str, Any] = {"end": end, "val": val, "filed": filed, "form": form}
     if start:
         entry["start"] = start
     return entry
@@ -34,8 +37,13 @@ YTD = [
     fact(FY_START, "2024-12-31", 100),
     fact(FY_START, "2025-03-31", 220),
     fact(FY_START, "2025-06-30", 330),
-    fact(FY_START, "2025-09-30", 460, filed="2025-11-01"),
+    fact(FY_START, "2025-09-30", 460, filed="2025-11-01", form="10-K"),
 ]
+
+
+def k(start: str, end: str, val: float) -> dict[str, Any]:
+    """A fact from an annual report."""
+    return fact(start, end, val, filed="2025-11-01", form="10-K")
 
 
 def test_parse_facts_keeps_latest_filing_per_period() -> None:
@@ -75,17 +83,15 @@ def test_build_income_statement_merges_concepts_and_derives_gross_profit() -> No
     facts = company(
         {
             "NetIncomeLoss": [
-                fact("2023-10-01", "2024-09-30", 40),
-                fact(FY_START, "2025-09-30", 50),
+                k("2023-10-01", "2024-09-30", 40),
+                k(FY_START, "2025-09-30", 50),
             ],
             # Older years tagged "Revenues", newer years the ASC 606 concept.
-            "Revenues": [fact("2023-10-01", "2024-09-30", 400)],
-            "RevenueFromContractWithCustomerExcludingAssessedTax": [
-                fact(FY_START, "2025-09-30", 460)
-            ],
+            "Revenues": [k("2023-10-01", "2024-09-30", 400)],
+            "RevenueFromContractWithCustomerExcludingAssessedTax": [k(FY_START, "2025-09-30", 460)],
             "CostOfGoodsAndServicesSold": [
-                fact("2023-10-01", "2024-09-30", 250),
-                fact(FY_START, "2025-09-30", 260),
+                k("2023-10-01", "2024-09-30", 250),
+                k(FY_START, "2025-09-30", 260),
             ],
         }
     )
@@ -101,9 +107,9 @@ def test_build_income_statement_merges_concepts_and_derives_gross_profit() -> No
 def test_build_cash_flow_shows_outflows_as_negative_and_derives_fcf() -> None:
     facts = company(
         {
-            "NetIncomeLoss": [fact(FY_START, "2025-09-30", 50)],
-            "NetCashProvidedByUsedInOperatingActivities": [fact(FY_START, "2025-09-30", 120)],
-            "PaymentsToAcquirePropertyPlantAndEquipment": [fact(FY_START, "2025-09-30", 30)],
+            "NetIncomeLoss": [k(FY_START, "2025-09-30", 50)],
+            "NetCashProvidedByUsedInOperatingActivities": [k(FY_START, "2025-09-30", 120)],
+            "PaymentsToAcquirePropertyPlantAndEquipment": [k(FY_START, "2025-09-30", 30)],
         }
     )
     _, rows = build_statement(facts, "cashflow", "annual")
@@ -165,3 +171,143 @@ def test_provider_needs_a_cik_and_usable_periods() -> None:
         SecEdgarProvider("ua").get_financials(
             SYMBOLS[0], "income", "annual", company_facts={"facts": {}}
         )
+
+
+# ------------------------------------------------ regressions from code review
+def test_trailing_twelve_month_facts_in_10qs_are_not_fiscal_years() -> None:
+    # Amazon-style: a 10-Q reports Oct 2025 - Sep 2026 (a full year, but not a fiscal year).
+    facts = company(
+        {
+            "NetIncomeLoss": [
+                k("2025-01-01", "2025-12-31", 100),
+                fact("2025-10-01", "2026-09-30", 135, filed="2026-10-30", form="10-Q"),
+            ],
+            "Assets": [fact(None, "2025-12-31", 900, form="10-K"), fact(None, "2026-09-30", 950)],
+        }
+    )
+    ends, _ = build_statement(facts, "income", "annual")
+    assert ends == [date(2025, 12, 31)]
+    balance_ends, rows = build_statement(facts, "balance", "annual")
+    assert balance_ends == [date(2025, 12, 31)]  # no interim balance sheet in annual view
+    assert rows[0].values == [900]
+
+
+def test_period_calendar_combines_all_anchor_concepts() -> None:
+    # Ford-style: the net income tag stopped in 2024; revenue continues into 2025.
+    facts = company(
+        {
+            "NetIncomeLoss": [k("2024-01-01", "2024-12-31", 5)],
+            "Revenues": [k("2024-01-01", "2024-12-31", 170), k("2025-01-01", "2025-12-31", 180)],
+        }
+    )
+    ends, rows = build_statement(facts, "income", "annual")
+    assert ends == [date(2025, 12, 31), date(2024, 12, 31)]
+    assert {r.key: r.values for r in rows}["revenue"] == [180, 170]
+
+
+def test_revenue_uses_the_larger_consolidated_figure() -> None:
+    # Berkshire-style: contract revenue is only part of consolidated revenue.
+    facts = company(
+        {
+            "Revenues": [k("2025-01-01", "2025-12-31", 105.6)],
+            "RevenueFromContractWithCustomerExcludingAssessedTax": [
+                k("2025-01-01", "2025-12-31", 74.3)
+            ],
+        }
+    )
+    _, rows = build_statement(facts, "income", "annual")
+    assert rows[0].values == [105.6]
+
+
+def test_bank_net_revenue_is_a_fallback_for_quarters() -> None:
+    # JPMorgan-style: quarterly filings only tag revenue net of interest expense.
+    facts = company(
+        {
+            "NetIncomeLoss": [fact("2026-07-01", "2026-09-30", 14)],
+            "RevenuesNetOfInterestExpense": [fact("2026-07-01", "2026-09-30", 50.2)],
+        }
+    )
+    _, rows = build_statement(facts, "income", "quarterly")
+    assert {r.key: r.values for r in rows}["revenue"] == [50.2]
+
+
+def test_cash_flow_alternate_tags() -> None:
+    # NVIDIA-style capex tag; Dollar Tree-style operating cash split into
+    # continuing and discontinued operations.
+    facts = company(
+        {
+            "NetIncomeLoss": [k("2025-02-01", "2026-01-31", 10)],
+            "PaymentsToAcquireProductiveAssets": [k("2025-02-01", "2026-01-31", 8)],
+            "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations": [
+                k("2025-02-01", "2026-01-31", 30)
+            ],
+            "CashProvidedByUsedInOperatingActivitiesDiscontinuedOperations": [
+                k("2025-02-01", "2026-01-31", -2)
+            ],
+        }
+    )
+    _, rows = build_statement(facts, "cashflow", "annual")
+    by_key = {r.key: r.values for r in rows}
+    assert by_key["capex"] == [-8]
+    assert by_key["operating_cash_flow"] == [28]
+    assert by_key["free_cash_flow"] == [20]
+
+
+def test_merge_company_facts_prefers_the_current_filer() -> None:
+    current = company({"NetIncomeLoss": [k("2025-01-01", "2025-12-31", 99)]})
+    old = company(
+        {
+            "NetIncomeLoss": [
+                k("2025-01-01", "2025-12-31", 1),  # overlaps: current filer wins
+                k("2024-01-01", "2024-12-31", 80),
+            ],
+            "Assets": [fact(None, "2024-12-31", 500)],
+        }
+    )
+    merged = merge_company_facts(current, old)
+    values = sorted(e["val"] for e in merged["facts"]["us-gaap"]["NetIncomeLoss"]["units"]["USD"])
+    assert values == [80, 99]
+    assert merged["facts"]["us-gaap"]["Assets"]["units"]["USD"][0]["val"] == 500
+
+
+@respx.mock
+def test_provider_merges_predecessor_filings_and_caches_downloads() -> None:
+    from app.schemas.market import SymbolInfo
+
+    xom = SymbolInfo(
+        symbol="XOM", name="ExxonMobil", type="stock", category="Energy", cik="0002115436"
+    )
+    new = respx.get(f"{BASE_URL}/api/xbrl/companyfacts/CIK0002115436.json").mock(
+        return_value=httpx.Response(
+            200, json=company({"NetIncomeLoss": [k("2025-07-01", "2026-06-30", 9)]})
+        )
+    )
+    old = respx.get(f"{BASE_URL}/api/xbrl/companyfacts/CIK0000034088.json").mock(
+        return_value=httpx.Response(
+            200, json=company({"NetIncomeLoss": [k("2024-07-01", "2025-06-30", 7)]})
+        )
+    )
+    provider = SecEdgarProvider("ua")
+    annual = provider.get_financials(xom, "income", "annual")
+    provider.get_financials(xom, "income", "annual")  # e.g. another view of the same company
+
+    assert [p.label for p in annual.periods] == ["Jun 2026", "Jun 2025"]
+    assert new.call_count == 1 and old.call_count == 1  # one download each, then cached
+
+
+@respx.mock
+def test_provider_survives_a_missing_predecessor() -> None:
+    from app.schemas.market import SymbolInfo
+
+    xom = SymbolInfo(
+        symbol="XOM", name="ExxonMobil", type="stock", category="Energy", cik="0002115436"
+    )
+    respx.get(f"{BASE_URL}/api/xbrl/companyfacts/CIK0002115436.json").mock(
+        return_value=httpx.Response(
+            200, json=company({"NetIncomeLoss": [k("2025-07-01", "2026-06-30", 9)]})
+        )
+    )
+    respx.get(f"{BASE_URL}/api/xbrl/companyfacts/CIK0000034088.json").mock(
+        return_value=httpx.Response(500)
+    )
+    assert SecEdgarProvider("ua").get_financials(xom, "income", "annual").periods
