@@ -5,7 +5,7 @@ from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, event, select
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
@@ -60,21 +60,22 @@ def run_migrations(url: str) -> None:
 
 
 def seed(session: Session) -> None:
-    """Create the single paper account and a starter watchlist on first run."""
-    if session.get(Account, 1) is None:
-        session.add(
-            Account(
-                id=1,
-                cash=DEFAULT_STARTING_CASH,
-                starting_cash=DEFAULT_STARTING_CASH,
-                commission=DEFAULT_COMMISSION,
-            )
+    """On first run, create the single paper account and a starter watchlist.
+
+    The account marks the first run: if it exists, nothing is added, so a
+    watchlist the user deleted does not come back after a restart.
+    """
+    if session.get(Account, 1) is not None:
+        return
+    session.add(
+        Account(
+            id=1,
+            cash=DEFAULT_STARTING_CASH,
+            starting_cash=DEFAULT_STARTING_CASH,
+            commission=DEFAULT_COMMISSION,
         )
-    if session.scalar(select(Watchlist.id).limit(1)) is None:
-        session.add(
-            Watchlist(
-                name="Watchlist",
-                items=[WatchlistItem(symbol=s) for s in DEFAULT_WATCHLIST],
-            )
-        )
+    )
+    session.add(
+        Watchlist(name="Watchlist", items=[WatchlistItem(symbol=s) for s in DEFAULT_WATCHLIST])
+    )
     session.commit()

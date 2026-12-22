@@ -4,11 +4,12 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-OrderSide = Literal["buy", "sell"]
-OrderType = Literal["market"]
-OrderStatus = Literal["pending", "filled", "cancelled", "rejected"]
+OrderSide = Literal["buy", "sell", "short", "cover"]
+OrderType = Literal["market", "limit", "stop"]
+TimeInForce = Literal["day", "gtc"]
+OrderStatus = Literal["pending", "filled", "cancelled", "rejected", "expired"]
 
 
 class AccountOut(BaseModel):
@@ -36,6 +37,19 @@ class OrderIn(BaseModel):
     side: OrderSide
     type: OrderType = "market"
     quantity: int = Field(gt=0, le=1_000_000)
+    limit_price: Decimal | None = Field(default=None, gt=0, le=1_000_000, decimal_places=4)
+    stop_price: Decimal | None = Field(default=None, gt=0, le=1_000_000, decimal_places=4)
+    time_in_force: TimeInForce = "day"
+
+    @model_validator(mode="after")
+    def prices_match_type(self) -> "OrderIn":
+        if self.type == "limit" and (self.limit_price is None or self.stop_price is not None):
+            raise ValueError("A limit order needs a limit price (and no stop price)")
+        if self.type == "stop" and (self.stop_price is None or self.limit_price is not None):
+            raise ValueError("A stop order needs a stop price (and no limit price)")
+        if self.type == "market" and (self.limit_price is not None or self.stop_price is not None):
+            raise ValueError("A market order takes no limit or stop price")
+        return self
 
 
 class OrderOut(BaseModel):
@@ -46,9 +60,14 @@ class OrderOut(BaseModel):
     side: OrderSide
     type: OrderType
     quantity: int
+    limit_price: Decimal | None
+    stop_price: Decimal | None
+    time_in_force: TimeInForce
     status: OrderStatus
     reject_reason: str | None
     created_at: datetime
+    expires_at: datetime | None
+    triggered_at: datetime | None
     filled_at: datetime | None
     fill_price: Decimal | None
     commission: Decimal | None
@@ -72,11 +91,12 @@ class TransactionOut(BaseModel):
 class PositionOut(BaseModel):
     symbol: str
     name: str | None
-    quantity: int
+    side: Literal["long", "short"]
+    quantity: int  # negative for short positions
     avg_cost: Decimal
     cost_basis: Decimal
     price: Decimal | None  # latest (delayed) price; None if unavailable
-    market_value: Decimal | None
+    market_value: Decimal | None  # negative for short positions
     unrealized_pnl: Decimal | None
     unrealized_pnl_percent: Decimal | None
     day_change: Decimal | None  # dollar change of the position today
@@ -90,9 +110,11 @@ class PortfolioOut(BaseModel):
     equity: Decimal  # cash + positions
     total_return: Decimal  # equity - starting cash
     total_return_percent: Decimal
-    day_change: Decimal
+    day_change: Decimal  # account value now minus at the previous close
+    day_change_complete: bool  # False if a previous close was missing for some symbol
     realized_pnl: Decimal
-    buying_power: Decimal  # cash minus cash reserved for queued buys
+    short_collateral: Decimal  # 150% of short market value, held back from buying power
+    buying_power: Decimal  # cash - short collateral - cash reserved for waiting orders
     positions: list[PositionOut]
     prices_as_of: datetime | None
 

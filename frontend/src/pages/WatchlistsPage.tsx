@@ -3,7 +3,9 @@ import { useState } from 'react'
 
 import { AddSymbol } from '../components/AddSymbol'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { QuoteList } from '../components/QuoteList'
+import { Link } from 'react-router'
+
+import { formatPercent, formatPrice, trendClass } from '../lib/format'
 import { useQuotes } from '../hooks/market'
 import {
   useAddToWatchlist,
@@ -136,26 +138,47 @@ export function WatchlistsPage() {
           <div className="mt-4">
             {current.symbols.length === 0 ? (
               <p className="py-6 text-sm text-secondary">This list is empty. Add a symbol above</p>
-            ) : quotes.data ? (
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
-                <QuoteList quotes={quotes.data} />
-                <ul className="divide-y divide-transparent">
-                  {quotes.data.map((q) => (
-                    <li key={q.symbol} className="flex h-14 items-center">
+            ) : (
+              // Rows come from the saved list, not from the quotes, so a slow or
+              // failed quote request never hides a symbol or its Remove button.
+              <ul aria-label="Symbols" className="divide-y divide-hairline">
+                {current.symbols.map((symbol) => {
+                  const q = quotes.data?.find((x) => x.symbol === symbol)
+                  return (
+                    <li key={symbol} className="flex h-14 items-center gap-2">
+                      <Link
+                        to={'/stocks/' + symbol}
+                        className="-mx-3 flex h-14 min-w-0 flex-1 items-center gap-3 rounded-lg px-3 transition-colors duration-150 ease-soft hover:bg-raised"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-medium">{symbol}</span>
+                          <span className="block truncate text-xs text-secondary">
+                            {q?.name ?? ''}
+                          </span>
+                        </span>
+                        <span className="num w-24 text-right">
+                          <span className="block text-sm">
+                            {q ? formatPrice(q.price) : quotes.isPending ? '' : '—'}
+                          </span>
+                          {q && (
+                            <span className={'block text-xs ' + trendClass(q.change_percent)}>
+                              {formatPercent(q.change_percent)}
+                            </span>
+                          )}
+                        </span>
+                      </Link>
                       <button
                         type="button"
-                        aria-label={`Remove ${q.symbol}`}
-                        onClick={() => removeSymbol.mutate({ id: current.id, symbol: q.symbol })}
+                        aria-label={'Remove ' + symbol}
+                        onClick={() => removeSymbol.mutate({ id: current.id, symbol })}
                         className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-raised hover:text-text"
                       >
                         <X size={16} strokeWidth={1.5} aria-hidden />
                       </button>
                     </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <p className="py-6 text-sm text-muted">Loading quotes</p>
+                  )
+                })}
+              </ul>
             )}
           </div>
         </section>

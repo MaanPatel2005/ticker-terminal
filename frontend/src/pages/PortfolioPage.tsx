@@ -17,6 +17,15 @@ const STATUS_CLASS: Record<Order['status'], string> = {
   filled: 'text-secondary',
   cancelled: 'text-muted',
   rejected: 'text-down',
+  expired: 'text-muted',
+}
+
+/** "limit $95.00 · until cancelled" or "stop $90.00 · day". */
+function orderTerms(o: Order): string {
+  const price = o.type === 'limit' ? o.limit_price : o.type === 'stop' ? o.stop_price : null
+  const kind = price ? o.type + ' ' + formatPrice(num(price)) : 'market'
+  const tif = o.time_in_force === 'gtc' ? 'until cancelled' : 'day'
+  return kind + ' · ' + tif
 }
 
 /** The paper account: value, positions, orders, and history. */
@@ -105,7 +114,14 @@ export function PortfolioPage() {
                       <tr key={pos.symbol} className="h-14">
                         <td>
                           <Link to={`/stocks/${pos.symbol}`} className="block hover:underline">
-                            <span className="block font-medium">{pos.symbol}</span>
+                            <span className="block font-medium">
+                              {pos.symbol}
+                              {pos.side === 'short' && (
+                                <span className="ml-2 rounded border border-hairline-strong px-1 font-mono text-[11px] font-normal text-secondary">
+                                  short
+                                </span>
+                              )}
+                            </span>
                             <span className="block truncate text-xs text-secondary">
                               {pos.name}
                             </span>
@@ -142,8 +158,10 @@ export function PortfolioPage() {
               {pending.map((o) => (
                 <li key={o.id} className="flex h-12 items-center justify-between text-sm">
                   <span>
-                    <span className="capitalize">{o.side}</span> {o.quantity} {o.symbol} · market ·{' '}
-                    <span className="text-warn">waiting for the open</span>
+                    <span className="capitalize">{o.side}</span> {o.quantity} {o.symbol} ·{' '}
+                    {orderTerms(o)}
+                    {o.triggered_at ? ' · triggered' : ''} ·{' '}
+                    <span className="text-warn">waiting</span>
                   </span>
                   <button
                     type="button"
@@ -170,8 +188,10 @@ export function PortfolioPage() {
                     <Link to={`/stocks/${o.symbol}`} className="hover:underline">
                       {o.symbol}
                     </Link>
-                    {o.fill_price && (
+                    {o.fill_price ? (
                       <span className="num"> at {formatPrice(num(o.fill_price))}</span>
+                    ) : (
+                      <span className="text-secondary"> · {orderTerms(o)}</span>
                     )}
                     {o.reject_reason && (
                       <span className="block text-xs text-muted">{o.reject_reason}</span>
@@ -261,6 +281,7 @@ export function PortfolioPage() {
             {[
               ['Cash', p.cash, null],
               ['Buying power', p.buying_power, 'buying_power'],
+              ['Short collateral', p.short_collateral, 'short_collateral'],
               ['Positions value', p.positions_value, null],
               ['Realized gain/loss', p.realized_pnl, 'realized_pnl'],
               ['Starting cash', p.starting_cash, null],
@@ -268,7 +289,9 @@ export function PortfolioPage() {
               <div key={label} className="flex h-11 items-center justify-between">
                 <dt className="flex items-center gap-1 text-secondary">
                   {label}
-                  {term && <HelpTip term={term as 'buying_power' | 'realized_pnl'} />}
+                  {term && (
+                    <HelpTip term={term as 'buying_power' | 'realized_pnl' | 'short_collateral'} />
+                  )}
                 </dt>
                 <dd className="num">{formatPrice(num(value))}</dd>
               </div>

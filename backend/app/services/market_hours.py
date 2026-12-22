@@ -76,3 +76,25 @@ def market_status(now: datetime | None = None) -> MarketStatus:
         next_close=next_close,
         early_close=early,
     )
+
+
+def order_session(now: datetime | None = None) -> Session | None:
+    """The regular session an order placed at `now` trades in.
+
+    During or before today's session: today's. After the close (or on a
+    weekend or holiday): the next session.
+    """
+    now = (now or datetime.now(UTC)).astimezone(UTC)
+    for session in _sessions(now.astimezone(MARKET_TZ).date()):
+        if now < session.close:
+            return session
+    return None
+
+
+def current_session_open(now: datetime | None = None) -> datetime | None:
+    """Open time of the session in progress, or None while the market is closed."""
+    session = order_session(now)
+    now = (now or datetime.now(UTC)).astimezone(UTC)
+    if session and session.open <= now < session.close:
+        return session.open
+    return None

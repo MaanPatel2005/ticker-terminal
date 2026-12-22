@@ -36,6 +36,7 @@ class FakeProvider:
         self.name = name
         self.price = price
         self.fail = fail
+        self.as_of = FIXED_NOW  # when the quoted price last traded
         self.bars: list[Bar] = make_bars([10, 11, 12], int(FIXED_NOW.timestamp()) - 900, step=300)
         self.quote_calls: list[str] = []
         self.history_calls: list[dict[str, object]] = []
@@ -50,7 +51,7 @@ class FakeProvider:
             change=1.0,
             change_percent=1.0,
             previous_close=self.price - 1,
-            as_of=FIXED_NOW,
+            as_of=self.as_of,
             source=self.name,
         )
 
