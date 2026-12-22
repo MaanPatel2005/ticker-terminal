@@ -400,6 +400,13 @@ export const GLOSSARY = {
     how: 'The proceeds from the short (100%) plus 50% of your own cash, like the US Reg T rule.',
     why: 'Covers the cost of buying the shares back if the price rises. It goes up as the shorted stock rises.',
   },
+  benchmark: {
+    title: 'Benchmark',
+    what: 'What you compare your results with. Here it is SPY, an ETF that tracks the S&P 500, measured over the same period as your account.',
+    how: 'Both lines show percent return since you started (or last reset). SPY is measured from its last close before that moment.',
+    why: 'Answers the key question for any strategy: would you have done better just buying the index?',
+    watch: 'A few days or weeks is mostly noise. Comparisons mean more over months.',
+  },
 } satisfies Record<string, GlossaryEntry>
 
 export type GlossaryTerm = keyof typeof GLOSSARY

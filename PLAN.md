@@ -7,7 +7,7 @@
 |---|---|
 | **Owner / PM** | You |
 | **Developer** | Claude |
-| **Status** | Phase 4b complete — Phase 4c next |
+| **Status** | Phase 4 complete — Phase 5 next |
 | **Last updated** | 2026-12-21 |
 
 ---
@@ -72,6 +72,9 @@
 | D37 | Short selling | Cash must stay at least 150% of short market value (Reg T initial margin); no borrow fees; cannot hold long and short in the same symbol | Realistic but simple; no unlimited-loss surprises |
 | D38 | Cost basis | Store each position's total cost; partial closes take a proportional share, full closes take the rest | No cents lost to rounding an average |
 | D39 | Today's change | Account value now minus its value at the previous close, reconstructed from today's trades | Buying a stock that already rose today is not a gain |
+| D40 | Performance tracking | A job saves one equity snapshot per trading day, 5+ minutes after the close; the chart is percent return since start or reset vs SPY from its last close before the start, plus a live point for today | Answers "would I have done better buying the index?" |
+| D41 | Trusted trade times | Quotes carry `traded_at` separately from display time; fills require a trade time from the current session | A quote without a trade time may be yesterday's close |
+| D42 | Safe downgrades | Migrations refuse to roll back when data cannot be represented safely in the older schema | Never silently turn a limit order into a market order |
 
 ---
 

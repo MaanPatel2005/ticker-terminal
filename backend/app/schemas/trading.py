@@ -1,6 +1,6 @@
 """Request and response models for the paper account, orders, and watchlists."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -131,3 +131,19 @@ class WatchlistOut(BaseModel):
     id: int
     name: str
     symbols: list[str]
+
+
+class PerformancePoint(BaseModel):
+    date: date
+    equity: Decimal
+    account_return: Decimal  # percent since the start
+    benchmark_return: Decimal | None  # SPY percent over the same period
+
+
+class PerformanceOut(BaseModel):
+    benchmark: str  # "SPY"
+    start: datetime  # when the account was created or last reset
+    starting_cash: Decimal
+    points: list[PerformancePoint]  # one per trading day, plus today
+    account_return: Decimal
+    benchmark_return: Decimal | None

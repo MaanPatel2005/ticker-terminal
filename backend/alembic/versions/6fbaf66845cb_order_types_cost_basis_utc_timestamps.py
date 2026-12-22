@@ -51,6 +51,24 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Phase 4a only understands market buys and sells. Rolling back with limit or
+    # stop orders would turn them into market orders, and it cannot represent
+    # short positions, so refuse instead of silently changing what users asked for.
+    conn = op.get_bind()
+    unsafe_orders = conn.execute(
+        sa.text(
+            "SELECT COUNT(*) FROM orders "
+            "WHERE type IN ('limit', 'stop') OR side IN ('short', 'cover')"
+        )
+    ).scalar()
+    shorts = conn.execute(sa.text("SELECT COUNT(*) FROM position WHERE quantity < 0")).scalar()
+    if unsafe_orders or shorts:
+        raise RuntimeError(
+            "Cannot downgrade below Phase 4b: the database has limit/stop orders, short or "
+            "cover orders, or short positions that Phase 4a cannot handle safely. Cancel "
+            "them and close shorts (or reset the paper account) first."
+        )
+
     with op.batch_alter_table("position", schema=None) as batch_op:
         batch_op.add_column(sa.Column("avg_cost", sa.VARCHAR(length=40), nullable=True))
     conn = op.get_bind()

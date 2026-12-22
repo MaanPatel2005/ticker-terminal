@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw'
 
-import type { Account, Order, Portfolio, Transaction, Watchlist } from '../api/trading'
+import type { Account, Order, Performance, Portfolio, Transaction, Watchlist } from '../api/trading'
 
 /** A tiny in-memory paper account behind the fake API. Reset after every test. */
 interface Store {
@@ -10,6 +10,7 @@ interface Store {
   watchlists: Watchlist[]
   positions: Portfolio['positions']
   marketOpen: boolean
+  performance: Performance
   /** The body of the most recent POST /api/orders, for tests to inspect. */
   lastOrderRequest?: Record<string, unknown>
 }
@@ -30,6 +31,18 @@ const fresh = (): Store => ({
   ],
   positions: [],
   marketOpen: true,
+  performance: {
+    benchmark: 'SPY',
+    start: '2026-06-10T12:00:00Z',
+    starting_cash: '100000',
+    points: [
+      { date: '2026-06-10', equity: '100000.00', account_return: '0.00', benchmark_return: '0.00' },
+      { date: '2026-06-12', equity: '102000.00', account_return: '2.00', benchmark_return: '1.25' },
+      { date: '2026-06-15', equity: '102500.00', account_return: '2.50', benchmark_return: null },
+    ],
+    account_return: '2.50',
+    benchmark_return: '1.25',
+  },
 })
 
 export let store = fresh()
@@ -158,6 +171,7 @@ export const tradingHandlers = [
     store.account.cash = store.account.starting_cash = cash
     return HttpResponse.json(store.account)
   }),
+  http.get('/api/performance', () => HttpResponse.json(store.performance)),
   http.get('/api/watchlists', () => HttpResponse.json(store.watchlists)),
   http.post('/api/watchlists', async ({ request }) => {
     const { name } = (await request.json()) as { name: string }

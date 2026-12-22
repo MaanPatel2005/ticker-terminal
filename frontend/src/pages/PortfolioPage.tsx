@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 
 import type { Order } from '../api/trading'
 import { HelpTip } from '../components/HelpTip'
+import { PerformanceSection } from '../components/PerformanceSection'
 import { useCancelOrder, useOrders, usePortfolio, useTransactions } from '../hooks/trading'
 import {
   formatPercent,
@@ -64,6 +65,8 @@ export function PortfolioPage() {
           <span className={`ml-3 ${trendClass(dayChange)}`}>{formatSignedPrice(dayChange)}</span>
           <span className="text-secondary">today</span>
         </p>
+
+        <PerformanceSection />
 
         {/* Positions */}
         <section aria-labelledby="positions" className="mt-10">

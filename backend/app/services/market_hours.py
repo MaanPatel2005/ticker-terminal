@@ -98,3 +98,10 @@ def current_session_open(now: datetime | None = None) -> datetime | None:
     if session and session.open <= now < session.close:
         return session.open
     return None
+
+
+def last_closed_session(now: datetime | None = None) -> Session | None:
+    """The most recent regular session that has already closed."""
+    now = (now or datetime.now(UTC)).astimezone(UTC)
+    closed = [s for s in _sessions(now.astimezone(MARKET_TZ).date()) if s.close <= now]
+    return closed[-1] if closed else None

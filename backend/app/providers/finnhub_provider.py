@@ -43,6 +43,7 @@ class FinnhubProvider:
             raise ProviderError(f"finnhub returned no price for {symbol}")
 
         timestamp = data.get("t")
+        traded_at = datetime.fromtimestamp(timestamp, UTC) if timestamp else None
         return Quote(
             symbol=symbol,
             price=price,
@@ -52,7 +53,8 @@ class FinnhubProvider:
             open=data.get("o"),
             day_high=data.get("h"),
             day_low=data.get("l"),
-            as_of=datetime.fromtimestamp(timestamp, UTC) if timestamp else datetime.now(UTC),
+            as_of=traded_at or datetime.now(UTC),
+            traded_at=traded_at,
             source=self.name,
         )
 

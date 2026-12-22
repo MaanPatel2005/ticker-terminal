@@ -37,3 +37,16 @@ describe('HomePage', () => {
     expect(messages).toHaveLength(2) // sectors and popular
   })
 })
+
+describe('HomePage account card', () => {
+  it('summarizes the paper account and links to the portfolio', async () => {
+    renderWithProviders(<HomePage />)
+    const card = await screen.findByRole('region', { name: 'Paper account' })
+    expect(await within(card).findByText('$100,000.00')).toBeInTheDocument()
+    expect(card).toHaveTextContent('+$20.00 today')
+    expect(within(card).getByRole('link', { name: 'View portfolio' })).toHaveAttribute(
+      'href',
+      '/portfolio',
+    )
+  })
+})

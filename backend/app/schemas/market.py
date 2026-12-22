@@ -33,7 +33,8 @@ class Quote(BaseModel):
     year_high: float | None = None
     year_low: float | None = None
     currency: str = "USD"
-    as_of: datetime
+    as_of: datetime  # trade time when known, otherwise when the quote was fetched
+    traded_at: datetime | None = None  # trade time reported by the provider, if any
     source: str
     delayed: bool = True
     stale: bool = False  # True when served from cache because providers failed

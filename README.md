@@ -19,8 +19,8 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 | 1 | Search, quotes & charts | ✅ Done |
 | 2 | Company pages & news | ✅ Done |
 | 3 | Market overview & economic data | ✅ Done |
-| 4 | Paper trading & watchlists | 🚧 4a and 4b done; 4c (performance vs SPY) next |
-| 5 | Screener | |
+| 4 | Paper trading & watchlists | ✅ Done |
+| 5 | Screener | ⏳ Next |
 | 6 | Alerts | |
 | 7 | Scaling, Docker & hardening | |
 | 8 | Forecasting | |
@@ -51,6 +51,8 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
   cancelled); short selling and covering with collateral; a configurable commission; positions with
   gains and losses, order and trade history, and account reset. Orders wait outside market hours
   and fill once their conditions are met
+- **Performance vs the S&P 500:** a chart of the paper account's return since the start, next to
+  SPY over the same period, from a snapshot saved after every market close
 - **Watchlists:** create, rename, and delete lists; add symbols from any stock page
 - **Market clock** in the top bar: open, pre-market, after hours, or closed, with a countdown
 - **Home market snapshot:** S&P 500 chart, the 11 sectors ranked by today's move, market news,
