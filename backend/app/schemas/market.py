@@ -9,10 +9,13 @@ SymbolType = Literal["stock", "etf"]
 
 
 class SymbolInfo(BaseModel):
+    model_config = {"str_strip_whitespace": True}
+
     symbol: str
     name: str
     type: SymbolType
     category: str  # GICS sector for stocks, a category like "Bonds" for ETFs
+    cik: str | None = None  # SEC company ID (stocks only), used for EDGAR filings
 
 
 class Quote(BaseModel):

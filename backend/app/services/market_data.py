@@ -17,6 +17,7 @@ from app.core.cache import TTLCache
 from app.providers.base import MarketDataProvider, ProviderError
 from app.schemas.market import Bar, History, Point, Quote
 from app.services import indicators
+from app.services.fallback import first_success
 from app.services.ranges import RANGES, fetch_start, session_cutoff, visible_start
 from app.services.symbols import SymbolDirectory
 
@@ -52,14 +53,7 @@ class MarketDataService:
         return info.symbol, info.name
 
     def _first_success[T](self, call: Callable[[MarketDataProvider], T]) -> T:
-        errors: list[str] = []
-        for provider in self._providers:
-            try:
-                return call(provider)
-            except ProviderError as exc:
-                logger.warning("%s failed: %s", provider.name, exc)
-                errors.append(f"{provider.name}: {exc}")
-        raise ProviderError("; ".join(errors))
+        return first_success(self._providers, call)
 
     # ---- quotes --------------------------------------------------------
     def quote(self, symbol: str) -> Quote:

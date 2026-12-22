@@ -35,6 +35,35 @@ describe('SecurityPage', () => {
     expect(await screen.findByTestId('price-chart')).toHaveAttribute('data-mode', 'line')
   })
 
+  it('shows profile stats, about, financials and news for a stock', async () => {
+    renderAt('AAPL')
+
+    const stats = await screen.findByRole('region', { name: 'Key stats' })
+    expect(await within(stats).findByText('38.09')).toBeInTheDocument() // P/E
+    expect(within(stats).getByText('0.33%')).toBeInTheDocument() // dividend yield
+    expect(within(stats).getByText('$8.98')).toBeInTheDocument() // EPS
+
+    const about = screen.getByRole('region', { name: 'About' })
+    expect(within(about).getByText('Consumer Electronics')).toBeInTheDocument()
+    expect(within(about).getByText('167,000')).toBeInTheDocument()
+    await userEvent.click(within(about).getByRole('button', { name: 'Show more' }))
+    expect(within(about).getByRole('button', { name: 'Show less' })).toBeInTheDocument()
+
+    expect(await screen.findByRole('region', { name: /Financials/ })).toBeInTheDocument()
+    const news = screen.getByRole('region', { name: 'News' })
+    expect(await within(news).findByText('AAPL headline 0')).toBeInTheDocument()
+  })
+
+  it('shows fund facts and no financials for an ETF', async () => {
+    renderAt('SPY')
+
+    const about = await screen.findByRole('region', { name: 'About' })
+    expect(within(about).getByText('Large Blend')).toBeInTheDocument()
+    expect(within(about).getByText('0.09%')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /Financials/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Forward P/E')).not.toBeInTheDocument()
+  })
+
   it('requests indicators and switches to candles', async () => {
     const requested: string[] = []
     server.events.on('request:start', ({ request }) => {

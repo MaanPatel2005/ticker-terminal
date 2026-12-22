@@ -22,6 +22,9 @@ describe('HomePage', () => {
     expect(rows[10]).toHaveTextContent('Real estate')
     expect(rows[10]).toHaveTextContent('\u22124.50%')
 
+    const news = screen.getByRole('region', { name: 'Market news' })
+    expect(await within(news).findByText('Market headline 0')).toBeInTheDocument()
+
     const popular = screen.getByRole('region', { name: 'Popular' })
     expect(await within(popular).findByText('NVDA')).toBeInTheDocument()
     expect(within(popular).getAllByRole('link')).toHaveLength(8)

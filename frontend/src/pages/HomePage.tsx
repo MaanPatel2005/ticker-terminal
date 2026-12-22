@@ -1,6 +1,8 @@
 import { HelpTip } from '../components/HelpTip'
+import { NewsList } from '../components/NewsList'
 import { QuoteList } from '../components/QuoteList'
 import { QuotePanel } from '../components/QuotePanel'
+import { useNews } from '../hooks/company'
 import { useQuotes } from '../hooks/market'
 
 const POPULAR = ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA', 'QQQ']
@@ -19,10 +21,11 @@ const SECTORS: Record<string, string> = {
   XLC: 'Communication services',
 }
 
-/** Market snapshot: the S&P 500 chart, sector moves, and popular tickers. */
+/** Market snapshot: the S&P 500 chart, sector moves, market news, and popular tickers. */
 export function HomePage() {
   const popular = useQuotes(POPULAR)
   const sectors = useQuotes(Object.keys(SECTORS))
+  const news = useNews(null, 8)
   const sortedSectors = [...(sectors.data ?? [])].sort(
     (a, b) => b.change_percent - a.change_percent,
   )
@@ -53,6 +56,15 @@ export function HomePage() {
             ) : (
               <ListPlaceholder rows={11} failed={sectors.isError || sectors.isSuccess} />
             )}
+          </div>
+        </section>
+
+        <section aria-labelledby="market-news" className="mt-12">
+          <h2 id="market-news" className="text-xl font-medium">
+            Market news
+          </h2>
+          <div className="mt-2">
+            <NewsList items={news.data} isError={news.isError} isPending={news.isPending} />
           </div>
         </section>
       </div>

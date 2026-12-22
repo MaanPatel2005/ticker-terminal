@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 
-import { makeHistory, makeQuote, SYMBOLS } from './fixtures'
+import { makeHistory, makeNews, makeProfile, makeQuote, makeStatement, SYMBOLS } from './fixtures'
 
 /** Default fake backend used by every test (override per test with server.use). */
 export const handlers = [
@@ -37,5 +37,29 @@ export const handlers = [
     return HttpResponse.json(makeHistory(String(params.symbol), range))
   }),
 ]
+
+handlers.push(
+  http.get('/api/company/:symbol/profile', ({ params }) =>
+    HttpResponse.json(makeProfile(String(params.symbol))),
+  ),
+  http.get('/api/company/:symbol/financials', ({ params, request }) => {
+    const symbol = String(params.symbol)
+    if (symbol === 'SPY') {
+      return HttpResponse.json({ detail: 'SPY is an ETF' }, { status: 404 })
+    }
+    const url = new URL(request.url)
+    return HttpResponse.json(
+      makeStatement(
+        symbol,
+        (url.searchParams.get('statement') ?? 'income') as 'income',
+        (url.searchParams.get('period') ?? 'annual') as 'annual',
+      ),
+    )
+  }),
+  http.get('/api/news', ({ request }) => {
+    const symbol = new URL(request.url).searchParams.get('symbol')
+    return HttpResponse.json(makeNews(symbol ?? 'Market'))
+  }),
+)
 
 export const server = setupServer(...handlers)

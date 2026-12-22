@@ -13,7 +13,12 @@ class SymbolDirectory:
     @classmethod
     def from_csv(cls, path: Path) -> "SymbolDirectory":
         with path.open(newline="", encoding="utf-8") as f:
-            return cls([SymbolInfo.model_validate(row) for row in csv.DictReader(f)])
+            return cls(
+                [
+                    SymbolInfo.model_validate({**row, "cik": row.get("cik") or None})
+                    for row in csv.DictReader(f)
+                ]
+            )
 
     @staticmethod
     def normalize(symbol: str) -> str:

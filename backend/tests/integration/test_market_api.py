@@ -12,6 +12,7 @@ def test_search(client: TestClient) -> None:
         "name": "Apple Inc.",
         "type": "stock",
         "category": "Information Technology",
+        "cik": "0000320193",
     }
 
 

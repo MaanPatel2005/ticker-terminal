@@ -1,5 +1,8 @@
 """Shared objects injected into route handlers (FastAPI dependencies).
 
+Optional sources switch on when configured in backend/.env:
+- FINNHUB_API_KEY: news (primary), quote and profile fallback
+- SEC_USER_AGENT: official SEC EDGAR financial statements (primary)
 Tests replace these with fakes via app.dependency_overrides.
 """
 
@@ -8,10 +11,18 @@ from pathlib import Path
 
 from app.core.cache import TTLCache
 from app.core.config import get_settings
-from app.providers.base import MarketDataProvider
+from app.providers.base import (
+    FinancialsProvider,
+    MarketDataProvider,
+    NewsProvider,
+    ProfileProvider,
+)
 from app.providers.finnhub_provider import FinnhubProvider
+from app.providers.sec_edgar_provider import SecEdgarProvider
 from app.providers.yfinance_provider import YFinanceProvider
+from app.services.company import CompanyService
 from app.services.market_data import MarketDataService
+from app.services.news import NewsService
 from app.services.symbols import SymbolDirectory
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -23,9 +34,41 @@ def get_symbol_directory() -> SymbolDirectory:
 
 
 @lru_cache
+def _yfinance() -> YFinanceProvider:
+    return YFinanceProvider()
+
+
+@lru_cache
+def _finnhub() -> FinnhubProvider | None:
+    key = get_settings().finnhub_api_key
+    return FinnhubProvider(key) if key else None
+
+
+@lru_cache
 def get_market_data_service() -> MarketDataService:
-    settings = get_settings()
-    providers: list[MarketDataProvider] = [YFinanceProvider()]
-    if settings.finnhub_api_key:
-        providers.append(FinnhubProvider(settings.finnhub_api_key))
+    providers: list[MarketDataProvider] = [_yfinance()]
+    if finnhub := _finnhub():
+        providers.append(finnhub)
     return MarketDataService(providers, get_symbol_directory(), TTLCache())
+
+
+@lru_cache
+def get_company_service() -> CompanyService:
+    profiles: list[ProfileProvider] = [_yfinance()]
+    financials: list[FinancialsProvider] = []
+    if finnhub := _finnhub():
+        profiles.append(finnhub)
+    if agent := get_settings().sec_user_agent:
+        financials.append(SecEdgarProvider(agent))
+    financials.append(_yfinance())
+    # Statements and profiles are larger, so they get their own small cache.
+    return CompanyService(profiles, financials, get_symbol_directory(), TTLCache(max_entries=256))
+
+
+@lru_cache
+def get_news_service() -> NewsService:
+    providers: list[NewsProvider] = []
+    if finnhub := _finnhub():
+        providers.append(finnhub)
+    providers.append(_yfinance())
+    return NewsService(providers, get_symbol_directory(), TTLCache(max_entries=256))
