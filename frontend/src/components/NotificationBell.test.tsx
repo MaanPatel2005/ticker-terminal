@@ -4,6 +4,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { NOTIFICATION_POLL_MS } from '../hooks/alerts'
 import { addNotification, alertsStore } from '../test/alertsStore'
+
+/**
+ * The bell renders before its first fetch returns. Notifications added before that
+ * fetch count as "already there" (no pop-up), so pop-up tests must wait for it.
+ */
+async function waitForFirstFetch() {
+  await screen.findByRole('button', { name: 'Notifications' })
+  await waitFor(() => expect(alertsStore.notificationFetches).toBeGreaterThan(0))
+  await act(async () => {}) // let the effect record what was there at load
+}
 import { renderWithProviders } from '../test/render'
 import { NotificationBell } from './NotificationBell'
 
@@ -74,7 +84,7 @@ describe('NotificationBell pop-ups (review of #11)', () => {
         <NotificationBell />
       </header>,
     )
-    await screen.findByRole('button', { name: 'Notifications' })
+    await waitForFirstFetch()
     addNotification('AAPL is above $250.00')
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTIFICATION_POLL_MS + 100)
@@ -88,7 +98,7 @@ describe('NotificationBell pop-ups (review of #11)', () => {
     // Regression: only three of four simultaneous alerts ever popped up.
     vi.useFakeTimers({ shouldAdvanceTime: true })
     renderWithProviders(<NotificationBell />)
-    await screen.findByRole('button', { name: 'Notifications' })
+    await waitForFirstFetch()
     for (const symbol of ['A', 'B', 'C', 'D']) addNotification(symbol + ' fired', false, symbol)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(NOTIFICATION_POLL_MS + 100)
