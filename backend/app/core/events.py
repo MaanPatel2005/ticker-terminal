@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 Event = dict[str, Any]
 CHANNEL = "tt:events"
+RETRY_SECONDS = 2.0
 
 
 class EventBus(Protocol):
@@ -70,17 +71,30 @@ class RedisEventBus:
             logger.warning("Could not publish event %s", event.get("type"), exc_info=True)
 
     def listen(self, callback: Callable[[Event], None]) -> Callable[[], None]:
-        pubsub = self._redis.pubsub(ignore_subscribe_messages=True)
-        pubsub.subscribe(self._channel)
+        """Listen on a background thread. Connecting happens there too, with retries,
+        so a Redis outage never blocks the API from starting: REST keeps working
+        and pushed events begin once Redis is back."""
         stopped = threading.Event()
+        state: dict[str, Any] = {"pubsub": None}
+
+        def drop() -> None:
+            with contextlib.suppress(Exception):
+                if state["pubsub"] is not None:
+                    state["pubsub"].close()
+            state["pubsub"] = None
 
         def run() -> None:
             while not stopped.is_set():
                 try:
-                    message = pubsub.get_message(timeout=1.0)
+                    if state["pubsub"] is None:
+                        pubsub = self._redis.pubsub(ignore_subscribe_messages=True)
+                        state["pubsub"] = pubsub
+                        pubsub.subscribe(self._channel)
+                    message = state["pubsub"].get_message(timeout=1.0)
                 except Exception:
                     logger.warning("Redis event listener error; retrying", exc_info=True)
-                    stopped.wait(2)
+                    drop()
+                    stopped.wait(RETRY_SECONDS)
                     continue
                 if message and message.get("type") == "message":
                     try:
@@ -94,8 +108,7 @@ class RedisEventBus:
         def stop() -> None:
             stopped.set()
             thread.join(timeout=3)
-            with contextlib.suppress(Exception):
-                pubsub.close()
+            drop()
 
         return stop
 
@@ -105,9 +118,18 @@ def get_event_bus() -> EventBus:
     """Redis pub/sub when REDIS_URL is set, otherwise one in-memory bus per process."""
     from app.core.config import get_settings
 
-    url = get_settings().redis_url
-    if not url:
+    settings = get_settings()
+    if not settings.redis_url:
         return InMemoryEventBus()
     import redis
 
-    return RedisEventBus(redis.Redis.from_url(url, socket_timeout=5))
+    # One channel per data source, like the cache: a demo sharing Redis with the
+    # live app must not push its fills and alerts to the live app's browsers.
+    return RedisEventBus(
+        redis.Redis.from_url(settings.redis_url, socket_timeout=5),
+        channel_for(settings.data_provider),
+    )
+
+
+def channel_for(data_provider: str) -> str:
+    return f"{CHANNEL}:{data_provider}"

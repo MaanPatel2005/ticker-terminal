@@ -31,6 +31,7 @@ from app.providers.yfinance_provider import YFinanceProvider
 from app.services.alerts import AlertService
 from app.services.company import CompanyService
 from app.services.econ import EconService
+from app.services.forecast_service import ForecastService
 from app.services.market_data import MarketDataService
 from app.services.market_overview import MarketOverviewService
 from app.services.news import NewsService
@@ -149,4 +150,18 @@ def get_alert_service() -> AlertService:
 
 @lru_cache
 def get_live_hub() -> LiveHub:
-    return LiveHub(get_market_data_service(), get_symbol_directory(), get_event_bus())
+    return LiveHub(
+        get_market_data_service(),
+        get_symbol_directory(),
+        get_event_bus(),
+        allowed_origins=get_settings().cors_origins,
+    )
+
+
+@lru_cache
+def get_forecast_service() -> ForecastService:
+    return ForecastService(
+        get_market_data_service(),
+        get_econ_service(),
+        make_cache("forecast", max_entries=128),
+    )

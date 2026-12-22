@@ -4,7 +4,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -20,7 +23,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     # Database. SQLite file next to the backend by default; Postgres in Phase 7.
-    database_url: str = f"sqlite:///{Path(__file__).resolve().parents[2] / 'ticker_terminal.db'}"
+    database_url: str = f"sqlite:///{BACKEND_DIR / 'ticker_terminal.db'}"
     # Background jobs (orders, alerts, snapshots, screener). Off for the API
     # container in Docker, where a separate worker process runs them; off in tests.
     enable_jobs: bool = True
@@ -34,6 +37,18 @@ class Settings(BaseSettings):
     finnhub_api_key: str = ""
     fred_api_key: str = ""
     sec_user_agent: str = ""
+
+    @model_validator(mode="after")
+    def _demo_uses_its_own_database(self) -> "Settings":
+        """Fake data never touches the real paper account.
+
+        With DATA_PROVIDER=fake and no DATABASE_URL, a separate demo database is
+        used. Otherwise the order and alert jobs would fill real pending orders
+        and fire real alerts at made-up prices.
+        """
+        if self.data_provider == "fake" and "database_url" not in self.model_fields_set:
+            self.database_url = f"sqlite:///{BACKEND_DIR / 'ticker_terminal_demo.db'}"
+        return self
 
 
 @lru_cache

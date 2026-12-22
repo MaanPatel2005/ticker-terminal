@@ -1,4 +1,5 @@
-import { useParams } from 'react-router'
+import { TrendingUp } from 'lucide-react'
+import { Link, useParams } from 'react-router'
 
 import { AboutSection } from '../components/AboutSection'
 import { AlertMenu } from '../components/AlertMenu'
@@ -37,6 +38,13 @@ export function SecurityPage() {
                   <span className="font-medium text-text">{q.name ?? symbol}</span> · {symbol}
                 </h1>
                 <div className="flex gap-2">
+                  <Link
+                    to={'/forecast?symbol=' + encodeURIComponent(q.symbol)}
+                    className="flex h-8 items-center gap-1.5 rounded-lg border border-hairline px-3 text-sm transition-colors duration-150 ease-soft hover:bg-raised"
+                  >
+                    <TrendingUp aria-hidden size={14} />
+                    Forecast
+                  </Link>
                   <AlertMenu symbol={q.symbol} price={q.price} />
                   <WatchlistMenu symbol={q.symbol} />
                 </div>

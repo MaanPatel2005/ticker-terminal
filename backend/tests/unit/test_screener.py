@@ -337,3 +337,36 @@ def test_a_crashed_build_does_not_block_forever(h: Harness) -> None:
     with h.factory() as db:
         assert h.service.status(db).building is False
     assert h.service.refresh() is True
+
+
+def test_a_build_that_lost_its_claim_cannot_overwrite_the_newer_one(h: Harness) -> None:
+    # Regression: a stalled build kept running after its claim expired, then
+    # replaced the newer build's rows and cleared its "running" flag.
+    assert h.service.refresh() is True
+    stalled = h.tasks.pop()
+    h.now = FIXED_NOW + timedelta(minutes=31)
+    assert h.service.refresh() is True  # takes over the stale claim
+    replacement = h.tasks.pop()
+
+    h.data.cap = 5e12  # the replacement sees newer fundamentals
+    with h.factory() as db:
+        assert h.service.status(db).building is True
+    replacement()
+    assert h.rows()["AAPL"].market_cap == 5e12
+
+    h.data.cap = 1e12
+    h.service.refresh()  # nothing running now: a third build claims...
+    third = h.tasks.pop()
+    stalled()  # ...and the first one finally finishes: discarded
+    assert h.rows()["AAPL"].market_cap == 5e12
+    with h.factory() as db:
+        status = h.service.status(db)
+        assert status.building is True  # the third build's claim is untouched
+        assert status.last_error is None
+    third()
+    with h.factory() as db:
+        assert h.service.status(db).building is False
+
+
+def test_a_build_without_a_claim_still_works_directly(h: Harness) -> None:
+    assert h.service.build() == len(h.rows())

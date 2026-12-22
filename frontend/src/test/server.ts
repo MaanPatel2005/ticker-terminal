@@ -4,6 +4,7 @@ import { setupServer } from 'msw/node'
 import { makeHistory, makeNews, makeProfile, makeQuote, makeStatement, SYMBOLS } from './fixtures'
 import { CURVES, ECON, INDICES, SECTORS, SNAPSHOT, STATUS } from './overviewFixtures'
 import { alertsHandlers } from './alertsStore'
+import { forecastHandlers } from './forecastFixtures'
 import { screenerHandlers } from './screenerStore'
 import { tradingHandlers } from './tradingStore'
 
@@ -78,6 +79,6 @@ handlers.push(
   http.get('/api/econ/yield-curve', () => HttpResponse.json(CURVES)),
 )
 
-handlers.push(...tradingHandlers, ...screenerHandlers, ...alertsHandlers)
+handlers.push(...tradingHandlers, ...screenerHandlers, ...alertsHandlers, ...forecastHandlers)
 
 export const server = setupServer(...handlers)

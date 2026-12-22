@@ -459,6 +459,97 @@ export const GLOSSARY = {
     why: 'You can plan entries and exits ahead of time instead of watching the screen.',
     watch: 'With delayed data, the price may already be past your level when the alert arrives.',
   },
+  forecast: {
+    title: 'Forecast',
+    what: 'A statistical guess at future values, made only from the series’ own past values.',
+    how: 'Four models each project the series forward. Each one is also tested on the past (a backtest) so you can see how wrong it usually is.',
+    why: 'Comparing simple and complex models shows how predictable a series really is.',
+    watch:
+      'Stock prices are close to a random walk: when no model beats “Naive”, that is the expected result, not a bug. This is not investment advice.',
+  },
+  model_naive: {
+    title: 'Naive forecast',
+    what: 'Every future value equals the last known value.',
+    why: 'It is the benchmark. A model that cannot beat “nothing changes” adds nothing.',
+    watch:
+      'For stock prices it is very hard to beat, because price changes are mostly unpredictable.',
+  },
+  model_drift: {
+    title: 'Drift forecast',
+    what: 'Continues the average change so far: a straight line from the first value to the last, extended.',
+    how: 'Slope = (last − first) ÷ (number of steps). The forecast adds one slope per step ahead.',
+    why: 'Captures a long-run trend, such as a stock that has risen steadily for a year.',
+    watch: 'The trend depends entirely on the start and end points of the history.',
+  },
+  model_ets: {
+    title: 'Exponential smoothing',
+    what: 'A weighted average where recent values count more, plus a trend that fades out over time (Holt’s method with a damped trend).',
+    how: 'The model learns how fast to forget old data (the level and trend weights) and how quickly the trend dies out (damping).',
+    why: 'Adapts to recent changes while not assuming a trend will continue forever.',
+    watch: 'It reacts to the latest moves, so one unusual month can shift the whole forecast.',
+  },
+  model_arima: {
+    title: 'ARIMA',
+    what: 'AutoRegressive Integrated Moving Average: models each change as a mix of recent changes and recent surprises, plus a steady drift.',
+    how: 'Tries ARIMA(p,1,q) for p and q from 0 to 2 and keeps the one with the lowest AIC, a score that rewards fit and penalizes complexity.',
+    why: 'Picks up short-term momentum or mean reversion when a series has it.',
+    watch: 'More parameters can mean fitting noise. Check whether it beats Naive in the backtest.',
+  },
+  prediction_interval: {
+    title: 'Prediction interval',
+    what: 'The shaded range the model expects the actual value to fall inside, here 80% of the time.',
+    how: 'Built from the size of the model’s past errors; it widens further ahead because errors add up.',
+    why: 'A forecast without a range hides how uncertain it is.',
+    watch: 'The range assumes the future behaves like the past. Crises break that assumption.',
+  },
+  backtest: {
+    title: 'Backtest',
+    what: 'A replay: pretend it is an earlier date, forecast using only what was known then, and compare with what actually happened.',
+    how: 'Repeated at up to five earlier dates (a rolling origin), each one horizon apart, and the errors are averaged.',
+    why: 'Fit on the past is easy. Only out-of-sample errors show how a model would really have done.',
+    watch: 'Five tests is a small sample: a model can win by luck.',
+  },
+  mae: {
+    title: 'MAE (mean absolute error)',
+    what: 'The average size of the forecast error, in the series’ own units (dollars, percentage points).',
+    how: 'Average of |actual − forecast| over every backtest step.',
+    why: 'Easy to read: “typically off by $9”. The lowest MAE is marked as the best model.',
+  },
+  rmse: {
+    title: 'RMSE (root mean squared error)',
+    what: 'Like MAE, but big misses count extra because errors are squared before averaging.',
+    how: '√(average of (actual − forecast)²).',
+    why: 'If RMSE is much bigger than MAE, the model sometimes misses badly.',
+  },
+  mape: {
+    title: 'MAPE (mean absolute percentage error)',
+    what: 'The average error as a percent of the actual value.',
+    how: 'Average of |actual − forecast| ÷ |actual| × 100.',
+    why: 'Lets you compare accuracy across series with different scales.',
+    watch:
+      'Undefined when an actual value is zero and misleading near zero, as with yield spreads.',
+  },
+  interval_coverage: {
+    title: 'Interval hit rate',
+    what: 'How often the actual value landed inside the 80% prediction interval during the backtest.',
+    why: 'Near 80% means the ranges are honest. Much lower means the model is overconfident; close to 100% means the ranges are wider than they need to be.',
+    watch:
+      'One extreme period, such as the 2020 pandemic jumps in unemployment and GDP, can make the ranges very wide for years afterwards.',
+  },
+  forecast_skill: {
+    title: 'Skill vs naive',
+    what: 'How much smaller a model’s error is than the naive forecast’s.',
+    how: '1 − (model MAE ÷ naive MAE). +20% means 20% less error; negative means worse than naive.',
+    why: 'The fairest single number for “is this model worth using here?”.',
+  },
+  decomposition: {
+    title: 'Trend and seasonality',
+    what: 'Splits a series into a slow trend, a pattern that repeats every year (or quarter), and what is left over.',
+    how: 'STL (Seasonal-Trend decomposition using Loess). Strength runs from 0 (none) to 1 (dominant): 1 − variance(remainder) ÷ variance(component + remainder).',
+    why: 'Shows whether movements are a lasting trend, a regular seasonal swing, or noise.',
+    watch:
+      'Many official series, such as unemployment, are already seasonally adjusted, so their seasonal part is close to zero.',
+  },
 } satisfies Record<string, GlossaryEntry>
 
 export type GlossaryTerm = keyof typeof GLOSSARY

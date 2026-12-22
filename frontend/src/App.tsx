@@ -4,6 +4,7 @@ import { NAV_ITEMS } from './components/navItems'
 import { OfflineBanner } from './components/OfflineBanner'
 import { TopBar } from './components/TopBar'
 import { AlertsPage } from './pages/AlertsPage'
+import { ForecastPage } from './pages/ForecastPage'
 import { EconomyPage } from './pages/EconomyPage'
 import { HomePage } from './pages/HomePage'
 import { MarketPage } from './pages/MarketPage'
@@ -23,6 +24,8 @@ const BUILT = new Set([
   '/watchlists',
   '/settings',
   '/screener',
+  '/alerts',
+  '/forecast',
 ])
 
 export default function App() {
@@ -41,6 +44,7 @@ export default function App() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/screener" element={<ScreenerPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
+          <Route path="/forecast" element={<ForecastPage />} />
           {NAV_ITEMS.filter((item) => !BUILT.has(item.path)).map((item) => (
             <Route
               key={item.path}

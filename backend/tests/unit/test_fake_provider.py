@@ -43,7 +43,9 @@ def test_history_and_daily_bars_are_ordered_and_sized() -> None:
     start = datetime.now(UTC) - timedelta(days=10)
     assert len(provider.get_history("AAPL", "1h", start=start)) == 240
     daily = provider.get_daily_bars(["AAPL", "MSFT"], "1y")
-    assert set(daily) == {"AAPL", "MSFT"} and len(daily["AAPL"]) == 260
+    assert (
+        set(daily) == {"AAPL", "MSFT"} and len(daily["AAPL"]) == 252
+    )  # trading sessions, not calendar days
 
 
 def test_company_data_covers_stocks_and_funds() -> None:

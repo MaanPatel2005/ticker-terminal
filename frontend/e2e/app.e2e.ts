@@ -74,3 +74,22 @@ test('the screener lists stocks once its data is built', async ({ page }) => {
   const results = page.getByRole('region', { name: 'Results' })
   await expect(results.getByRole('row').nth(1)).toBeVisible({ timeout: 45_000 })
 })
+
+test('a stock page links to its forecast, scored against naive', async ({ page }) => {
+  await openStock(page, 'MSFT', 'MSFT')
+  await page.getByRole('main').getByRole('link', { name: 'Forecast' }).click()
+  await expect(page).toHaveURL(/\/forecast\?symbol=MSFT/)
+  await expect(page.getByRole('heading', { name: 'MSFT', level: 2 })).toBeVisible({
+    timeout: 20_000,
+  })
+  await expect(page.getByRole('status').filter({ hasText: /expects \$/ })).toBeVisible()
+  const rows = page.getByRole('table', { name: 'Backtest results' }).getByRole('row')
+  await expect(rows).toHaveCount(5)
+  await expect(page.getByText('lowest error', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Economy' }).click()
+  await expect(page.getByRole('heading', { name: 'Unemployment rate', level: 2 })).toBeVisible({
+    timeout: 20_000,
+  })
+  await expect(page.getByRole('region', { name: /Trend and seasonality/ })).toBeVisible()
+})
