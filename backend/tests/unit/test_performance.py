@@ -33,9 +33,10 @@ def perf(env: Env) -> PerformanceService:
 
 
 def test_snapshot_waits_until_after_the_close(env: Env) -> None:
-    env.clock.now = MONDAY_CLOSE + timedelta(minutes=2)
+    env.provider.as_of = MONDAY_CLOSE  # quotes carry the closing print
+    env.clock.now = MONDAY_CLOSE + timedelta(minutes=10)  # inside the 15-min quote delay
     assert perf(env).record_snapshot(env.db) is None
-    env.clock.now = MONDAY_CLOSE + timedelta(minutes=6)
+    env.clock.now = MONDAY_CLOSE + timedelta(minutes=21)
     snap = perf(env).record_snapshot(env.db)
     assert snap is not None
     assert snap.date.isoformat() == "2026-06-15"
@@ -53,7 +54,8 @@ def test_no_snapshot_for_a_close_before_the_account_started(env: Env) -> None:
 
 
 def test_reset_removes_snapshots(env: Env) -> None:
-    env.clock.now = MONDAY_CLOSE + timedelta(minutes=10)
+    env.provider.as_of = MONDAY_CLOSE
+    env.clock.now = MONDAY_CLOSE + timedelta(minutes=30)
     perf(env).record_snapshot(env.db)
     env.trading.reset(env.db, D("50000"))
     assert env.db.scalars(select(EquitySnapshot)).all() == []
@@ -102,6 +104,76 @@ def test_performance_without_benchmark_data(env: Env) -> None:
     result = perf(env).performance(env.db)
     assert result.benchmark_return is None
     assert result.account_return == D("0.00")
+
+
+# ---------------------------------------------------------------- review of PR #9
+def test_a_missed_close_is_skipped_once_the_next_session_starts(env: Env) -> None:
+    # Regression: Monday's snapshot was saved on Tuesday with Tuesday's trades and prices.
+    env.provider.as_of = MONDAY_CLOSE
+    tuesday_open = MONDAY_CLOSE + timedelta(hours=17, minutes=30)
+    env.clock.now = tuesday_open + timedelta(hours=1)
+    assert perf(env).record_snapshot(env.db) is None
+    env.clock.now = MONDAY_CLOSE + timedelta(hours=12)  # overnight is still fine
+    assert perf(env).record_snapshot(env.db) is not None
+
+
+def test_no_snapshot_until_every_closing_price_is_final(env: Env) -> None:
+    # Regression: a 3:55 PM quote was saved as the close and never corrected.
+    env.clock.now = MONDAY_CLOSE + timedelta(minutes=25)
+    env.provider.as_of = MONDAY_CLOSE - timedelta(minutes=5)  # not the closing print yet
+    assert perf(env).record_snapshot(env.db) is None
+    env.provider.trade_time_known = False
+    env.provider.as_of = MONDAY_CLOSE
+    assert perf(env).record_snapshot(env.db) is None  # no trade time: can't confirm
+    env.provider.trade_time_known = True
+    assert perf(env).record_snapshot(env.db) is not None  # retried and saved
+
+
+def test_holdings_are_valued_at_their_closing_prices(env: Env) -> None:
+    env.clock.now = MARKET_OPEN
+    place(env, "buy", 10)  # $100 each, $1 commission
+    env.provider.as_of = MONDAY_CLOSE
+    env.provider.price = 105.0
+    env.clock.now = MONDAY_CLOSE + timedelta(minutes=30)
+    snap = perf(env).record_snapshot(env.db)
+    assert snap is not None
+    assert snap.positions_value == D("1050.00")
+    assert snap.equity == D("100049.00")  # 98,999 cash + 1,050
+
+
+def test_a_reset_during_a_snapshot_wins(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Regression: a snapshot computed before a reset was saved after it.
+    env.provider.as_of = MONDAY_CLOSE
+    env.clock.now = MONDAY_CLOSE + timedelta(minutes=30)
+    service = perf(env)
+    original = service._closing_prices
+
+    def reset_while_fetching(symbols, close):  # type: ignore[no-untyped-def]
+        prices = original(symbols, close)
+        env.trading.reset(env.db, D("50000"))  # Settings page reset mid-snapshot
+        return prices
+
+    monkeypatch.setattr(service, "_closing_prices", reset_while_fetching)
+    assert service.record_snapshot(env.db) is None
+    assert env.db.scalars(select(EquitySnapshot)).all() == []
+
+
+def test_old_accounts_still_use_a_daily_baseline(env: Env) -> None:
+    # Regression: after 330 days the baseline came from weekly bars.
+    account = env.trading.account(env.db)
+    account.created_at = MARKET_OPEN - timedelta(days=5, hours=4)
+    env.db.commit()
+    env.clock.now = MARKET_OPEN + timedelta(days=400)
+    calls: list[object] = []
+    original = env.provider.get_history
+
+    def spy_history(symbol, interval, **kwargs):  # type: ignore[no-untyped-def]
+        calls.append((interval, kwargs.get("start")))
+        return original(symbol, interval, **kwargs)
+
+    env.provider.get_history = spy_history  # type: ignore[method-assign]
+    assert perf(env)._benchmark_base(account.created_at) == D("400.0000")
+    assert calls[0][0] == "1d"
 
 
 def test_benchmark_base_uses_the_close_before_the_start(env: Env) -> None:

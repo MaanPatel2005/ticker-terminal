@@ -1,0 +1,247 @@
+"""The S&P 500 stock screener.
+
+A nightly job (and a manual refresh) rebuilds one row per stock:
+- prices and returns from one batch download of two years of daily bars
+- fundamentals (market cap, P/E, dividend yield, beta, average volume) from one
+  request per stock; stocks whose request fails keep yesterday's values
+
+Queries then filter and sort that table with SQL, so screening is instant no
+matter how slow the data sources are. The build runs in a background thread.
+"""
+
+import logging
+import threading
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+
+from sqlalchemy import asc, delete, desc, func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.db.models import SavedScreen, ScreenerRow
+from app.providers.base import ProviderError, ScreenerDataProvider
+from app.schemas.market import Bar
+from app.schemas.screener import (
+    SavedScreenIn,
+    SavedScreenOut,
+    ScreenerQuery,
+    ScreenerResult,
+    ScreenerRowOut,
+    ScreenerStatus,
+)
+from app.services.fallback import first_success
+from app.services.ranges import market_date
+from app.services.symbols import SymbolDirectory
+from app.services.trading import NotFound
+
+logger = logging.getLogger(__name__)
+
+# Trading days back for each return period.
+PERIODS = {"change_1d": 1, "change_1w": 5, "change_1m": 21, "change_3m": 63, "change_1y": 252}
+YEAR = 252  # trading days in a year (52-week range)
+QUARTER = 63  # trading days in three months (average volume fallback)
+FUNDAMENTAL_FIELDS = (
+    "market_cap",
+    "pe_ratio",
+    "forward_pe",
+    "dividend_yield",
+    "beta",
+    "avg_volume",
+)
+
+
+def pct(now: float, then: float) -> float | None:
+    return (now / then - 1) * 100 if then else None
+
+
+def price_stats(bars: list[Bar]) -> dict[str, float | None]:
+    """Returns, 52-week range, and distance from the high, from daily bars (oldest first)."""
+    closes = [b.close for b in bars]
+    last = closes[-1]
+    stats: dict[str, float | None] = {
+        field: pct(last, closes[-1 - n]) if len(closes) > n else None
+        for field, n in PERIODS.items()
+    }
+    year = market_date(bars[-1].time).year
+    prior = [b.close for b in bars if market_date(b.time).year < year]
+    stats["change_ytd"] = pct(last, prior[-1]) if prior else None
+    window = bars[-YEAR:]
+    high = max(b.high for b in window)
+    stats["high_52w"] = high
+    stats["low_52w"] = min(b.low for b in window)
+    stats["from_high"] = pct(last, high)
+    volumes = [b.volume for b in bars[-QUARTER:] if b.volume]
+    stats["avg_volume"] = sum(volumes) / len(volumes) if volumes else None
+    return stats
+
+
+class ScreenerService:
+    def __init__(
+        self,
+        providers: Sequence[ScreenerDataProvider],
+        symbols: SymbolDirectory,
+        session_factory: Callable[[], Session] | sessionmaker[Session],
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        run_in_background: Callable[[Callable[[], None]], None] | None = None,
+    ) -> None:
+        self._providers = providers
+        self._symbols = symbols
+        self._sessions = session_factory
+        self._clock = clock
+        self._run = run_in_background or (
+            lambda task: threading.Thread(target=task, daemon=True).start()
+        )
+        self._state_lock = threading.Lock()
+        self._building = False
+        self._last_error: str | None = None
+
+    # ---- building -----------------------------------------------------
+    def refresh(self) -> bool:
+        """Start a rebuild in the background. Returns False if one is already running."""
+        with self._state_lock:
+            if self._building:
+                return False
+            self._building = True
+        self._run(self._build_safely)
+        return True
+
+    def refresh_if_stale(self, max_age_hours: float = 20) -> bool:
+        """Rebuild if the data is missing or older than `max_age_hours` (used at startup)."""
+        with self._sessions() as db:
+            as_of = db.scalar(select(func.max(ScreenerRow.as_of)))
+        if as_of is not None and (self._clock() - as_of).total_seconds() < max_age_hours * 3600:
+            return False
+        return self.refresh()
+
+    def _build_safely(self) -> None:
+        try:
+            count = self.build()
+            logger.info("Screener rebuilt: %d stocks", count)
+            self._last_error = None
+        except Exception as exc:
+            logger.exception("Screener build failed")
+            self._last_error = str(exc) or type(exc).__name__
+        finally:
+            with self._state_lock:
+                self._building = False
+
+    def build(self) -> int:
+        """Download data and replace the screener table. Returns the number of rows."""
+        stocks = [s for s in self._symbols.all() if s.type == "stock"]
+        tickers = [s.symbol for s in stocks]
+        bars = first_success(self._providers, lambda p: p.get_daily_bars(tickers, "2y"))
+        try:
+            fundamentals = first_success(self._providers, lambda p: p.get_fundamentals(tickers))
+        except ProviderError:
+            fundamentals = {}  # keep yesterday's fundamentals for everyone
+        now = self._clock()
+
+        with self._sessions() as db:
+            previous = {r.symbol: r for r in db.scalars(select(ScreenerRow)).all()}
+            rows: list[ScreenerRow] = []
+            kept: list[str] = []
+            for info in stocks:
+                symbol_bars = bars.get(info.symbol)
+                if not symbol_bars:
+                    # No fresh prices (e.g. rate-limited even after the retry):
+                    # keep yesterday's row rather than dropping the stock.
+                    old = previous.get(info.symbol)
+                    if old is not None:
+                        db.expunge(old)
+                        rows.append(old)
+                        kept.append(info.symbol)
+                    continue
+                stats = price_stats(symbol_bars)
+                found = fundamentals.get(info.symbol)
+                old = previous.get(info.symbol)
+                values: dict[str, float | None] = {}
+                for field in FUNDAMENTAL_FIELDS:
+                    if found is not None:
+                        values[field] = found.get(field)
+                    else:
+                        values[field] = getattr(old, field) if old else None
+                if values["avg_volume"] is None:
+                    values["avg_volume"] = stats["avg_volume"]
+                rows.append(
+                    ScreenerRow(
+                        symbol=info.symbol,
+                        name=info.name,
+                        sector=info.category,
+                        price=symbol_bars[-1].close,
+                        as_of=now,
+                        **{k: v for k, v in stats.items() if k != "avg_volume"},
+                        **values,
+                    )
+                )
+            if not rows or len(kept) == len(rows):
+                raise ProviderError("screener build got no fresh prices")
+            if kept:
+                logger.warning("Kept previous screener data for %d stocks", len(kept))
+            # Replace the table in one transaction: readers see old or new, never half.
+            db.execute(delete(ScreenerRow))
+            db.add_all([self._copy(r) for r in rows])
+            db.commit()
+            return len(rows)
+
+    @staticmethod
+    def _copy(row: ScreenerRow) -> ScreenerRow:
+        """A fresh, unattached row with the same values (safe to insert after the delete)."""
+        columns = ScreenerRow.__table__.columns.keys()
+        return ScreenerRow(**{c: getattr(row, c) for c in columns})
+
+    def status(self, db: Session) -> ScreenerStatus:
+        as_of, count = db.execute(select(func.max(ScreenerRow.as_of), func.count())).one()
+        return ScreenerStatus(
+            as_of=as_of, count=count, building=self._building, last_error=self._last_error
+        )
+
+    # ---- querying -----------------------------------------------------
+    def query(self, db: Session, q: ScreenerQuery) -> ScreenerResult:
+        conditions = []
+        if q.sectors:
+            conditions.append(ScreenerRow.sector.in_(q.sectors))
+        for field, bounds in q.ranges.items():
+            column = getattr(ScreenerRow, field)
+            if bounds.min is not None:
+                conditions.append(column >= bounds.min)
+            if bounds.max is not None:
+                conditions.append(column <= bounds.max)
+
+        total = db.scalar(select(func.count()).select_from(ScreenerRow).where(*conditions)) or 0
+        sort_column = getattr(ScreenerRow, q.sort)
+        order = desc(sort_column) if q.descending else asc(sort_column)
+        rows = db.scalars(
+            select(ScreenerRow)
+            .where(*conditions)
+            # Missing values sort last either way; symbol breaks ties.
+            .order_by(sort_column.is_(None), order, ScreenerRow.symbol)
+            .limit(q.limit)
+            .offset(q.offset)
+        ).all()
+        as_of = db.scalar(select(func.max(ScreenerRow.as_of)))
+        return ScreenerResult(
+            as_of=as_of, total=total, rows=[ScreenerRowOut.model_validate(r) for r in rows]
+        )
+
+    def sectors(self, db: Session) -> list[str]:
+        return list(db.scalars(select(ScreenerRow.sector).distinct().order_by(ScreenerRow.sector)))
+
+    # ---- saved screens ------------------------------------------------
+    @staticmethod
+    def saved(db: Session) -> list[SavedScreenOut]:
+        screens = db.scalars(select(SavedScreen).order_by(SavedScreen.id)).all()
+        return [SavedScreenOut.model_validate(s) for s in screens]
+
+    @staticmethod
+    def save(db: Session, body: SavedScreenIn) -> SavedScreenOut:
+        screen = SavedScreen(name=body.name.strip(), filters=body.filters.model_dump())
+        db.add(screen)
+        db.commit()
+        return SavedScreenOut.model_validate(screen)
+
+    @staticmethod
+    def delete_saved(db: Session, screen_id: int) -> None:
+        screen = db.get(SavedScreen, screen_id)
+        if screen is None:
+            raise NotFound(f"saved screen {screen_id} not found")
+        db.delete(screen)
+        db.commit()

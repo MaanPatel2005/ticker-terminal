@@ -20,8 +20,8 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 | 2 | Company pages & news | ✅ Done |
 | 3 | Market overview & economic data | ✅ Done |
 | 4 | Paper trading & watchlists | ✅ Done |
-| 5 | Screener | ⏳ Next |
-| 6 | Alerts | |
+| 5 | Screener | ✅ Done |
+| 6 | Alerts | ⏳ Next |
 | 7 | Scaling, Docker & hardening | |
 | 8 | Forecasting | |
 
@@ -51,6 +51,9 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
   cancelled); short selling and covering with collateral; a configurable commission; positions with
   gains and losses, order and trade history, and account reset. Orders wait outside market hours
   and fill once their conditions are met
+- **Screener:** filter all 503 S&P 500 stocks by sector, market cap, valuation, dividend yield,
+  beta, returns, and distance from the 52-week high; start from strategy presets; save screens.
+  The data is rebuilt every weekday after the close
 - **Performance vs the S&P 500:** a chart of the paper account's return since the start, next to
   SPY over the same period, from a snapshot saved after every market close
 - **Watchlists:** create, rename, and delete lists; add symbols from any stock page

@@ -7,7 +7,7 @@ Create a new migration after changing app/db/models.py with:
 
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, event, pool
 
 from alembic import context
 from app.core.config import get_settings
@@ -40,12 +40,27 @@ def run_migrations_online() -> None:
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
+    is_sqlite = connectable.dialect.name == "sqlite"
+    if is_sqlite:
+        # Python's sqlite3 driver commits before DDL statements by default, so a
+        # failing migration could leave earlier steps applied (for example a
+        # refused downgrade after a table was already dropped). Take over
+        # transaction control so the whole run commits or rolls back together.
+        @event.listens_for(connectable, "connect")
+        def _manual_transactions(dbapi_connection, _record):  # type: ignore[no-untyped-def]
+            dbapi_connection.isolation_level = None
+
+        @event.listens_for(connectable, "begin")
+        def _begin(connection):  # type: ignore[no-untyped-def]
+            connection.exec_driver_sql("BEGIN")
+
     with connectable.connect() as connection:
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
             # SQLite cannot ALTER most columns in place; batch mode rebuilds tables.
             render_as_batch=True,
+            transactional_ddl=True,
         )
         with context.begin_transaction():
             context.run_migrations()

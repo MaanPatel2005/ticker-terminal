@@ -6,8 +6,9 @@ means adding a user_id column to these tables.
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Date, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from app.db.types import Money, UTCDateTime
@@ -124,3 +125,46 @@ class EquitySnapshot(Base):
     positions_value: Mapped[Decimal] = mapped_column(Money)
     benchmark_close: Mapped[Decimal | None] = mapped_column(Money, default=None)  # SPY
     recorded_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class ScreenerRow(Base):
+    """One S&P 500 stock's screening data, rebuilt by the nightly screener job.
+
+    Unlike account money, these are measurements used only for filtering and
+    sorting, so plain floats are fine and let the database filter and sort fast.
+    Percent fields are percents (1.5 means 1.5%). None means "not available".
+    """
+
+    __tablename__ = "screener_row"
+
+    symbol: Mapped[str] = mapped_column(String(12), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    sector: Mapped[str] = mapped_column(String(60), index=True)
+    price: Mapped[float] = mapped_column(Float)
+    market_cap: Mapped[float | None] = mapped_column(Float, index=True)
+    pe_ratio: Mapped[float | None] = mapped_column(Float)
+    forward_pe: Mapped[float | None] = mapped_column(Float)
+    dividend_yield: Mapped[float | None] = mapped_column(Float)
+    beta: Mapped[float | None] = mapped_column(Float)
+    avg_volume: Mapped[float | None] = mapped_column(Float)
+    change_1d: Mapped[float | None] = mapped_column(Float)
+    change_1w: Mapped[float | None] = mapped_column(Float)
+    change_1m: Mapped[float | None] = mapped_column(Float)
+    change_3m: Mapped[float | None] = mapped_column(Float)
+    change_ytd: Mapped[float | None] = mapped_column(Float)
+    change_1y: Mapped[float | None] = mapped_column(Float)
+    high_52w: Mapped[float | None] = mapped_column(Float)
+    low_52w: Mapped[float | None] = mapped_column(Float)
+    from_high: Mapped[float | None] = mapped_column(Float)  # % below the 52-week high (<= 0)
+    as_of: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class SavedScreen(Base):
+    """A named set of screener filters."""
+
+    __tablename__ = "saved_screen"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    filters: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

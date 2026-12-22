@@ -22,7 +22,7 @@ def test_daily_bars_maps_symbols_back(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict[str, Any] = {}
 
     def fake_download(tickers: list[str], **kwargs: Any) -> pd.DataFrame:
-        captured["tickers"] = tickers
+        captured.setdefault("tickers", tickers)  # the first request (MISSING is retried)
         return frame({"BRK-B": [400.0, 401.0], "AAPL": [float("nan"), 200.0]})
 
     monkeypatch.setattr(yfinance_provider.yf, "download", fake_download)
@@ -39,6 +39,8 @@ def test_daily_bars_maps_symbols_back(monkeypatch: pytest.MonkeyPatch) -> None:
     [RuntimeError("Yahoo down"), pd.DataFrame(), frame({"AAPL": [float("nan")] * 2})],
 )
 def test_daily_bars_errors(monkeypatch: pytest.MonkeyPatch, result: Any) -> None:
+    monkeypatch.setattr(yfinance_provider, "_pause", lambda _: None)
+
     def fake_download(tickers: list[str], **kwargs: Any) -> pd.DataFrame:
         if isinstance(result, Exception):
             raise result
@@ -97,3 +99,33 @@ def test_batch_downloads_never_overlap(monkeypatch: pytest.MonkeyPatch) -> None:
         "AAPL": ["AAPL"],
         "MSFT": ["MSFT"],
     }
+
+
+def test_batches_are_chunked_and_missing_symbols_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Yahoo rate-limits big bursts, so downloads go out in chunks, and symbols
+    # that come back empty get one more try after a pause.
+    monkeypatch.setattr(yfinance_provider, "BATCH_CHUNK", 2)
+    pauses: list[float] = []
+    monkeypatch.setattr(yfinance_provider, "_pause", pauses.append)
+    calls: list[list[str]] = []
+
+    def flaky_download(tickers: list[str], **kwargs: Any) -> pd.DataFrame:
+        calls.append(list(tickers))
+        if len(calls) == 2:  # the second chunk is rate-limited the first time
+            return pd.DataFrame()
+        return frame({t: [1.0, 2.0] for t in tickers})
+
+    monkeypatch.setattr(yfinance_provider.yf, "download", flaky_download)
+    bars = YFinanceProvider().get_daily_bars(["A", "B", "C", "D", "E"], "5d")
+
+    assert sorted(bars) == ["A", "B", "C", "D", "E"]
+    assert calls == [["A", "B"], ["C", "D"], ["E"], ["C", "D"]]
+    assert pauses == [1.0, 1.0, 10.0]  # between chunks, then before the retry
+
+
+def test_partial_results_are_returned_after_one_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(yfinance_provider, "_pause", lambda _: None)
+    monkeypatch.setattr(
+        yfinance_provider.yf, "download", lambda tickers, **k: frame({"AAPL": [1.0, 2.0]})
+    )
+    assert list(YFinanceProvider().get_daily_bars(["AAPL", "GONE"], "5d")) == ["AAPL"]

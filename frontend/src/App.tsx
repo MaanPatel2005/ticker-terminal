@@ -7,13 +7,22 @@ import { EconomyPage } from './pages/EconomyPage'
 import { HomePage } from './pages/HomePage'
 import { MarketPage } from './pages/MarketPage'
 import { PortfolioPage } from './pages/PortfolioPage'
+import { ScreenerPage } from './pages/ScreenerPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { SecurityPage } from './pages/SecurityPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { WatchlistsPage } from './pages/WatchlistsPage'
 
 /** Pages that exist; the rest of the nav shows a placeholder. */
-const BUILT = new Set(['/', '/market', '/economy', '/portfolio', '/watchlists', '/settings'])
+const BUILT = new Set([
+  '/',
+  '/market',
+  '/economy',
+  '/portfolio',
+  '/watchlists',
+  '/settings',
+  '/screener',
+])
 
 export default function App() {
   return (
@@ -29,6 +38,7 @@ export default function App() {
           <Route path="/portfolio" element={<PortfolioPage />} />
           <Route path="/watchlists" element={<WatchlistsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/screener" element={<ScreenerPage />} />
           {NAV_ITEMS.filter((item) => !BUILT.has(item.path)).map((item) => (
             <Route
               key={item.path}

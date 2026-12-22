@@ -108,6 +108,11 @@ class TradingService:
         self._clock = clock
         self._lock = threading.Lock()
 
+    @property
+    def lock(self) -> threading.Lock:
+        """Held while account state changes (fills, resets). Snapshots publish under it too."""
+        return self._lock
+
     # ---- account ------------------------------------------------------
     @staticmethod
     def account(db: Session) -> Account:

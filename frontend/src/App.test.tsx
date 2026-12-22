@@ -31,10 +31,10 @@ describe('App shell', () => {
 
   it('navigates to a planned page', async () => {
     renderWithProviders(<App />)
-    await userEvent.click(screen.getByRole('link', { name: 'Screener' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Alerts' }))
 
-    expect(screen.getByRole('heading', { name: 'Screener' })).toBeInTheDocument()
-    expect(screen.getByText('Planned for Phase 5')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Alerts' })).toBeInTheDocument()
+    expect(screen.getByText('Planned for Phase 6')).toBeInTheDocument()
   })
 
   it('opens settings from the gear icon', async () => {
