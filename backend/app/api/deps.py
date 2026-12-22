@@ -28,6 +28,7 @@ from app.services.econ import EconService
 from app.services.market_data import MarketDataService
 from app.services.market_overview import MarketOverviewService
 from app.services.news import NewsService
+from app.services.performance import PerformanceService
 from app.services.symbols import SymbolDirectory
 from app.services.trading import TradingService
 from app.services.watchlists import WatchlistService
@@ -103,3 +104,8 @@ def get_trading_service() -> TradingService:
 @lru_cache
 def get_watchlist_service() -> WatchlistService:
     return WatchlistService(get_symbol_directory())
+
+
+@lru_cache
+def get_performance_service() -> PerformanceService:
+    return PerformanceService(get_trading_service(), get_market_data_service())

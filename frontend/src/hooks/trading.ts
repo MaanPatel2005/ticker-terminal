@@ -5,7 +5,7 @@ import * as api from '../api/trading'
 const SECOND = 1000
 
 /** Everything that changes when an order fills or the account resets. */
-const ACCOUNT_KEYS = [['account'], ['portfolio'], ['orders'], ['transactions']]
+const ACCOUNT_KEYS = [['account'], ['portfolio'], ['orders'], ['transactions'], ['performance']]
 
 export const useAccount = () => useQuery({ queryKey: ['account'], queryFn: api.fetchAccount })
 
@@ -18,6 +18,14 @@ export const useOrders = () =>
 
 export const useTransactions = () =>
   useQuery({ queryKey: ['transactions'], queryFn: api.fetchTransactions })
+
+/** Account return vs SPY. Snapshots only change once a day; the live point every few minutes. */
+export const usePerformance = () =>
+  useQuery({
+    queryKey: ['performance'],
+    queryFn: api.fetchPerformance,
+    refetchInterval: 5 * 60 * SECOND,
+  })
 
 export const useWatchlists = () =>
   useQuery({ queryKey: ['watchlists'], queryFn: api.fetchWatchlists })

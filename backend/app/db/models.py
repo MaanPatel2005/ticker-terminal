@@ -4,10 +4,10 @@ Single user for now: there is exactly one account (id 1). Adding users later
 means adding a user_id column to these tables.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Date, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from app.db.types import Money, UTCDateTime
@@ -106,3 +106,21 @@ class WatchlistItem(Base):
     symbol: Mapped[str] = mapped_column(String(12))
     added_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     watchlist: Mapped[Watchlist] = relationship(back_populates="items")
+
+
+class EquitySnapshot(Base):
+    """The account's value at the close of one trading day (Phase 4c).
+
+    Recorded by a background job a few minutes after each close. The SPY close
+    is stored alongside so the account can be compared with the market.
+    """
+
+    __tablename__ = "equity_snapshot"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[date] = mapped_column(Date, unique=True, index=True)
+    equity: Mapped[Decimal] = mapped_column(Money)
+    cash: Mapped[Decimal] = mapped_column(Money)
+    positions_value: Mapped[Decimal] = mapped_column(Money)
+    benchmark_close: Mapped[Decimal | None] = mapped_column(Money, default=None)  # SPY
+    recorded_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

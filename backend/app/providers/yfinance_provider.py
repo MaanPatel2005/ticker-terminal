@@ -55,15 +55,15 @@ def _num(value: Any) -> float | None:
     return None if math.isnan(result) else result
 
 
-def _last_trade_time(ticker: Any) -> datetime:
-    """When the price last traded (e.g. 4:00 PM ET after the close), not when we fetched it."""
+def _last_trade_time(ticker: Any) -> datetime | None:
+    """When the price last traded (e.g. 4:00 PM ET after the close), if Yahoo says."""
     try:
         stamp = ticker.history_metadata.get("regularMarketTime")
         if stamp:
             return datetime.fromtimestamp(int(stamp), UTC)
     except Exception:  # metadata is best-effort
         logger.debug("No regularMarketTime available", exc_info=True)
-    return datetime.now(UTC)
+    return None
 
 
 def _int(value: Any) -> int | None:
@@ -206,7 +206,7 @@ class YFinanceProvider:
             year_high = _num(info.get("yearHigh"))
             year_low = _num(info.get("yearLow"))
             currency = str(info.get("currency") or "USD")
-            as_of = _last_trade_time(ticker)
+            traded_at = _last_trade_time(ticker)
         except Exception as exc:  # yfinance raises many different exception types
             raise ProviderError(f"yfinance quote failed for {symbol}: {exc}") from exc
 
@@ -228,7 +228,8 @@ class YFinanceProvider:
             year_high=year_high,
             year_low=year_low,
             currency=currency,
-            as_of=as_of,
+            as_of=traded_at or datetime.now(UTC),
+            traded_at=traded_at,
             source=self.name,
         )
 

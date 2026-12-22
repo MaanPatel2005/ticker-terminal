@@ -1,5 +1,6 @@
 import { HelpTip } from '../components/HelpTip'
 import { NewsList } from '../components/NewsList'
+import { AccountCard } from '../components/AccountCard'
 import { QuoteList } from '../components/QuoteList'
 import { QuotePanel } from '../components/QuotePanel'
 import { useNews } from '../hooks/company'
@@ -74,6 +75,7 @@ export function HomePage() {
       </div>
 
       <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+        <AccountCard />
         {firstList && firstList.symbols.length > 0 && (
           <section
             aria-labelledby="home-watchlist"

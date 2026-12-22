@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_trading_service, get_watchlist_service
+from app.api.deps import get_performance_service, get_trading_service, get_watchlist_service
 from app.db.models import Order, Transaction
 from app.db.session import get_db
 from app.schemas.trading import (
@@ -15,6 +15,7 @@ from app.schemas.trading import (
     OrderIn,
     OrderOut,
     OrderStatus,
+    PerformanceOut,
     PortfolioOut,
     ResetRequest,
     TransactionOut,
@@ -22,6 +23,7 @@ from app.schemas.trading import (
     WatchlistItemIn,
     WatchlistOut,
 )
+from app.services.performance import PerformanceService
 from app.services.trading import TradingService
 from app.services.watchlists import WatchlistService
 
@@ -49,6 +51,14 @@ def reset_account(body: ResetRequest, db: Db, trading: Trading) -> AccountOut:
 @router.get("/portfolio")
 def get_portfolio(db: Db, trading: Trading) -> PortfolioOut:
     return trading.portfolio(db)
+
+
+@router.get("/performance")
+def get_performance(
+    db: Db, service: Annotated[PerformanceService, Depends(get_performance_service)]
+) -> PerformanceOut:
+    """Account return since the start (or last reset) next to SPY's return."""
+    return service.performance(db)
 
 
 @router.get("/orders")

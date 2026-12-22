@@ -40,7 +40,7 @@ from typing import Literal
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Account, Order, Position, Transaction
+from app.db.models import Account, EquitySnapshot, Order, Position, Transaction
 from app.providers.base import ProviderError
 from app.schemas.market import Quote
 from app.schemas.trading import OrderIn, PortfolioOut, PositionOut
@@ -123,9 +123,10 @@ class TradingService:
         return account
 
     def reset(self, db: Session, starting_cash: Decimal) -> Account:
-        """Start over: remove positions, orders, and history; restore cash."""
+        """Start over: remove positions, orders, history, and snapshots; restore cash."""
         with self._lock:
             db.execute(delete(Transaction))
+            db.execute(delete(EquitySnapshot))
             db.execute(delete(Order))
             db.execute(delete(Position))
             account = self.account(db)
@@ -168,7 +169,9 @@ class TradingService:
             else:
                 reserve = self._reservation(order, last, self.account(db).commission)
                 available = self.buying_power(db)
-                if reserve > available:
+                # Orders that hold no cash (sales, covers paid for by released
+                # collateral) only need their share checks and the fill-time cash check.
+                if reserve > 0 and reserve > available:
                     raise OrderRejected(
                         f"Not enough buying power: about ${money(reserve):,} needed while "
                         f"this order waits, ${money(available):,} available"
@@ -361,7 +364,9 @@ class TradingService:
             quote = self._market.quote(symbol)
         except (ProviderError, SymbolNotFound):
             return None
-        if quote.stale or quote.as_of < session_open:
+        # Only a quote with a known trade time from this session counts. A quote
+        # without one may still be yesterday's close (as_of is then fetch time).
+        if quote.stale or quote.traded_at is None or quote.traded_at < session_open:
             return None
         return to_decimal(quote.price)
 
@@ -392,7 +397,13 @@ class TradingService:
             reference = max(reference, last)
             return (SHORT_COLLATERAL - 1) * reference * order.quantity * RESERVE_BUFFER + commission
         buffer = Decimal(1) if order.type == "limit" else RESERVE_BUFFER
-        return reference * order.quantity * buffer + commission
+        cost = reference * order.quantity * buffer + commission
+        if order.side == "cover":
+            # Covering releases the collateral held for those shares, which
+            # buying power already excludes, so only the shortfall is reserved.
+            released = SHORT_COLLATERAL * last * order.quantity
+            return max(cost - released, Decimal(0))
+        return cost
 
     def _reserved(self, db: Session, price: Callable[[str], Decimal | None]) -> Decimal:
         commission = self.account(db).commission
@@ -500,6 +511,12 @@ class TradingService:
                 problem = "Not enough shares at fill time"
             if order.side == "cover" and -held < order.quantity:
                 problem = "Not enough short shares to cover at fill time"
+            # A waiting buy can be overtaken by a short (or the other way round).
+            # Filling it would mix a long and a short in one position.
+            if order.side == "buy" and held < 0:
+                problem = f"You are now short {order.symbol}; cover it before buying"
+            if order.side == "short" and held > 0:
+                problem = f"You now own {order.symbol}; sell it before shorting"
         if problem:
             order.status = "rejected"
             order.reject_reason = problem

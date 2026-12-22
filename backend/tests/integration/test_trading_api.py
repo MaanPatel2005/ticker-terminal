@@ -88,6 +88,18 @@ def test_watchlist_endpoints(client: TestClient) -> None:
     assert client.post("/api/watchlists", json={"name": ""}).status_code == 422
 
 
+def test_performance_endpoint(client: TestClient, env: Env) -> None:
+    from app.services.performance import PerformanceService
+
+    client.app.dependency_overrides[deps.get_performance_service] = lambda: PerformanceService(  # type: ignore[attr-defined]
+        env.trading, env.market, clock=env.clock
+    )
+    body = client.get("/api/performance").json()
+    assert body["benchmark"] == "SPY"
+    assert body["starting_cash"] == "100000"
+    assert body["points"][-1]["account_return"] == "0.00"
+
+
 def test_startup_migrates_and_seeds_the_configured_database() -> None:
     # The real lifespan (no overrides) runs against the throwaway test database.
     with TestClient(create_app()) as c:

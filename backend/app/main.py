@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.deps import get_trading_service
+from app.api.deps import get_performance_service, get_trading_service
 from app.api.routers import company, health, market, overview, trading
 from app.core.config import get_settings
 from app.core.logging import configure_logging
@@ -47,7 +47,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     with get_session_factory()() as db:
         seed(db)
     scheduler = (
-        start_scheduler(get_session_factory(), get_trading_service)
+        start_scheduler(get_session_factory(), get_trading_service, get_performance_service)
         if settings.enable_jobs
         else None
     )

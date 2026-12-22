@@ -79,6 +79,22 @@ export interface Portfolio {
   prices_as_of: string | null
 }
 
+export interface PerformancePoint {
+  date: string
+  equity: Money
+  account_return: Money // percent since the start
+  benchmark_return: Money | null // SPY percent over the same period
+}
+
+export interface Performance {
+  benchmark: string
+  start: string
+  starting_cash: Money
+  points: PerformancePoint[]
+  account_return: Money
+  benchmark_return: Money | null
+}
+
 export interface Watchlist {
   id: number
   name: string
@@ -90,6 +106,7 @@ export const fetchPortfolio = () => apiGet<Portfolio>('/portfolio')
 export const fetchOrders = () => apiGet<Order[]>('/orders?limit=100')
 export const fetchTransactions = () => apiGet<Transaction[]>('/transactions?limit=100')
 export const fetchWatchlists = () => apiGet<Watchlist[]>('/watchlists')
+export const fetchPerformance = () => apiGet<Performance>('/performance')
 
 export interface OrderRequest {
   symbol: string

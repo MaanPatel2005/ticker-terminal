@@ -81,3 +81,61 @@ def test_migration_moves_average_cost_into_cost_basis(tmp_path: Path) -> None:
     command.downgrade(config, "488bd1745dc1")
     with engine.connect() as conn:
         assert conn.execute(text("SELECT avg_cost FROM position")).scalar() == "100.3333"
+
+
+def _alembic_config(url: str):  # type: ignore[no-untyped-def]
+    from alembic.config import Config
+    from app.db.session import BACKEND_DIR
+
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    config.set_main_option("sqlalchemy.url", url)
+    return config
+
+
+def test_upgrade_gives_old_day_orders_a_deadline(tmp_path: Path) -> None:
+    """Regression: Phase 4a orders became day orders that never expired."""
+    from sqlalchemy import text
+
+    from alembic import command
+
+    url = f"sqlite:///{tmp_path / 'deadline.db'}"
+    config = _alembic_config(url)
+    command.upgrade(config, "488bd1745dc1")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        # Queued Friday Jun 12 at 6 PM ET (22:00 UTC): meant for Monday's session.
+        conn.execute(
+            text(
+                "INSERT INTO orders (symbol, side, type, quantity, status, created_at) VALUES "
+                "('AAPL', 'buy', 'market', 1, 'pending', '2026-06-12 22:00:00'), "
+                "('MSFT', 'buy', 'market', 1, 'filled', '2026-06-12 22:00:00')"
+            )
+        )
+    command.upgrade(config, "head")
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT symbol, expires_at FROM orders ORDER BY symbol")).all()
+    assert str(rows[0][1]).startswith("2026-06-15 20:00:00")  # Monday 4 PM ET
+    assert rows[1][1] is None  # filled orders are left alone
+
+
+def test_downgrade_refuses_to_drop_limit_orders(tmp_path: Path) -> None:
+    """Regression: rolling back turned a waiting limit order into a market order."""
+    import pytest
+    from sqlalchemy import text
+
+    from alembic import command
+
+    url = f"sqlite:///{tmp_path / 'rollback.db'}"
+    config = _alembic_config(url)
+    command.upgrade(config, "head")
+    with create_engine(url).begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO orders (symbol, side, type, quantity, limit_price, time_in_force, "
+                "status, created_at) VALUES "
+                "('AAPL', 'buy', 'limit', 1, '90', 'gtc', 'pending', '2026-06-12 22:00:00')"
+            )
+        )
+    with pytest.raises(RuntimeError, match="Cannot downgrade below Phase 4b"):
+        command.downgrade(config, "488bd1745dc1")
