@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
-from app.core.cache import TTLCache
+from app.core.cache import Cache, TTLCache
 from app.providers.base import EconProvider, ProviderError
 from app.schemas.overview import EconPoint, EconSeries, YieldCurve, YieldCurves, YieldPoint
 from app.services.fallback import first_success
@@ -84,7 +84,7 @@ class EconService:
     def __init__(
         self,
         providers: Sequence[EconProvider],
-        cache: TTLCache | None = None,
+        cache: Cache | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._providers = providers

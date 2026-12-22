@@ -29,3 +29,22 @@ export function distance(
   const gap = Math.abs(target - price)
   return formatPrice(gap) + ' away (' + ((gap / price) * 100).toFixed(1) + '%)'
 }
+
+/**
+ * Parse a typed decimal, accepting either "." or "," as the decimal separator
+ * (many keyboards outside the US type "0,5"). Anything ambiguous, such as two
+ * separators, is rejected with a message rather than silently changed.
+ */
+export function parseDecimal(text: string): { value: string | null; error: string | null } {
+  const trimmed = text.trim()
+  if (trimmed === '') return { value: null, error: null }
+  const separators = trimmed.match(/[.,]/g) ?? []
+  if (separators.length > 1) {
+    return { value: null, error: 'Use a single decimal point, for example 0.5' }
+  }
+  const normalized = trimmed.replace(',', '.')
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(normalized)) {
+    return { value: null, error: 'Enter a number, for example 0.5' }
+  }
+  return { value: normalized.endsWith('.') ? normalized.slice(0, -1) : normalized, error: null }
+}

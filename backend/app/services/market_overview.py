@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
-from app.core.cache import TTLCache
+from app.core.cache import Cache, TTLCache
 from app.core.refresh import BackgroundRefresh
 from app.providers.base import BatchBarsProvider, ProviderError
 from app.schemas.market import Bar, Quote
@@ -113,7 +113,7 @@ class MarketOverviewService:
         self,
         providers: Sequence[BatchBarsProvider],
         symbols: SymbolDirectory,
-        cache: TTLCache | None = None,
+        cache: Cache | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         run_in_background: Callable[[Callable[[], None]], None] | None = None,
     ) -> None:

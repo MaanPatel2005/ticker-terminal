@@ -30,14 +30,17 @@ def usd(value: Decimal) -> str:
 
 
 def evaluate(alert: Alert, quote: Quote) -> Decimal | None:
-    """The value that meets the alert's condition, or None if it is not met."""
-    price = to_decimal(quote.price)
-    if alert.condition == "price_above":
-        return price if price >= alert.threshold else None
-    if alert.condition == "price_below":
-        return price if price <= alert.threshold else None
-    move = to_decimal(quote.change_percent)
-    return move if abs(move) >= alert.threshold else None
+    """The value that meets the alert's condition, or None if it is not met.
+
+    Compared unrounded: rounding first could turn a 0.99995% move into 1.0000%
+    and fire a 1% alert that was never reached. Rounded only for storage.
+    """
+    if alert.condition == "day_move":
+        move = Decimal(str(quote.change_percent))
+        return to_decimal(float(move)) if abs(move) >= alert.threshold else None
+    price = Decimal(str(quote.price))
+    met = price >= alert.threshold if alert.condition == "price_above" else price <= alert.threshold
+    return to_decimal(quote.price) if met else None
 
 
 def describe(alert: Alert, value: Decimal) -> tuple[str, str]:
@@ -81,9 +84,7 @@ class AlertService:
 
     def create(self, db: Session, body: AlertIn) -> AlertOut:
         symbol = self._market.resolve(body.symbol)  # raises SymbolNotFound
-        active = db.scalar(select(func.count()).select_from(Alert).where(Alert.active)) or 0
-        if active >= MAX_ACTIVE:
-            raise OrderRejected(f"You can have at most {MAX_ACTIVE} active alerts")
+        self._check_active_limit(db)
         alert = Alert(
             symbol=symbol,
             condition=body.condition,
@@ -101,6 +102,7 @@ class AlertService:
                 raise OrderRejected("A daily move alert takes a percent between 0 and 100")
             alert.threshold = body.threshold
         if body.active is True and not alert.active:
+            self._check_active_limit(db)
             # Re-arm: it can fire again the next time the condition is met.
             alert.active = True
             alert.triggered_at = None
@@ -120,6 +122,12 @@ class AlertService:
         )
         db.delete(alert)
         db.commit()
+
+    @staticmethod
+    def _check_active_limit(db: Session) -> None:
+        active = db.scalar(select(func.count()).select_from(Alert).where(Alert.active)) or 0
+        if active >= MAX_ACTIVE:
+            raise OrderRejected(f"You can have at most {MAX_ACTIVE} active alerts")
 
     @staticmethod
     def _get(db: Session, alert_id: int) -> Alert:
@@ -153,9 +161,23 @@ class AlertService:
                 value = evaluate(alert, quote)
                 if value is None:
                     continue
-                alert.active = False
-                alert.triggered_at = now
-                alert.trigger_value = value
+                # Fetching quotes takes time, and the alert may have been paused,
+                # edited, or deleted meanwhile (from the web app, in another
+                # session). Claim the firing only if the row is still exactly the
+                # alert we evaluated; otherwise skip it.
+                claimed = db.execute(
+                    update(Alert)
+                    .where(
+                        Alert.id == alert.id,
+                        Alert.active.is_(True),
+                        Alert.condition == alert.condition,
+                        Alert.threshold == alert.threshold,
+                    )
+                    .values(active=False, triggered_at=now, trigger_value=value)
+                    .execution_options(synchronize_session=False)
+                )
+                if getattr(claimed, "rowcount", 0) != 1:
+                    continue
                 title, message = describe(alert, value)
                 db.add(
                     Notification(

@@ -5,3 +5,4 @@ pytest-cov==6.*
 ruff==0.9.*
 mypy==1.*
 respx==0.22.*
+fakeredis==2.*

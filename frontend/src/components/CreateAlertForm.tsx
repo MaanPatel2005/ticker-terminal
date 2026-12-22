@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import type { AlertCondition } from '../api/alerts'
 import { useCreateAlert } from '../hooks/alerts'
-import { describeAlert } from '../lib/alerts'
+import { describeAlert, parseDecimal } from '../lib/alerts'
 import { Segmented } from './Segmented'
 
 interface Props {
@@ -21,8 +21,9 @@ export function CreateAlertForm({ symbol, price, onCreated }: Props) {
   const create = useCreateAlert()
 
   const target = (symbol ?? symbolText).trim().toUpperCase()
-  const value = Number(threshold)
-  const valid = target !== '' && threshold.trim() !== '' && value > 0
+  const parsed = parseDecimal(threshold)
+  const value = parsed.value == null ? NaN : Number(parsed.value)
+  const valid = target !== '' && parsed.value != null && value > 0
   const percent = condition === 'day_move'
   const alreadyMet =
     price != null &&
@@ -40,7 +41,7 @@ export function CreateAlertForm({ symbol, price, onCreated }: Props) {
         e.preventDefault()
         if (!valid) return
         create.mutate(
-          { symbol: target, condition, threshold },
+          { symbol: target, condition, threshold: parsed.value ?? '' },
           {
             onSuccess: () => {
               setThreshold('')
@@ -83,15 +84,20 @@ export function CreateAlertForm({ symbol, price, onCreated }: Props) {
             inputMode="decimal"
             placeholder={percent ? '5' : price != null ? price.toFixed(2) : '0.00'}
             value={threshold}
-            onChange={(e) => setThreshold(e.target.value.replace(/[^0-9.]/g, ''))}
+            onChange={(e) => setThreshold(e.target.value.replace(/[^0-9.,]/g, ''))}
             className={box + ' w-28 text-right'}
           />
           {percent && <span className="text-secondary">%</span>}
         </span>
       </label>
+      {parsed.error && (
+        <p role="alert" className="text-xs text-down">
+          {parsed.error}
+        </p>
+      )}
       {valid && (
         <p className="text-xs text-secondary">
-          {target}: {describeAlert({ condition, threshold })}
+          {target}: {describeAlert({ condition, threshold: parsed.value ?? '' })}
           {percent ? ', up or down, since the previous close' : ''}.
           {alreadyMet && ' The price is already there, so this fires at the next check.'}
         </p>

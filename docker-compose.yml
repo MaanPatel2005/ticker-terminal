@@ -1,0 +1,86 @@
+# Ticker Terminal: the whole stack with one command.
+#   docker compose up --build      then open http://localhost:8080
+#
+# Services: postgres (database), redis (shared cache), backend (FastAPI),
+# worker (scheduled jobs), frontend (nginx serving the React app).
+# Optional API keys are read from backend/.env if it exists.
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://ticker:ticker@postgres:5432/ticker
+  REDIS_URL: redis://redis:6379/0
+  LOG_LEVEL: INFO
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      # Local development only; the database is not exposed outside Docker.
+      POSTGRES_USER: ticker
+      POSTGRES_PASSWORD: ticker
+      POSTGRES_DB: ticker
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ticker -d ticker"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]  # a cache: no persistence
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment:
+      <<: *backend-env
+      ENABLE_JOBS: "false"  # the worker runs the jobs
+    env_file:
+      - path: backend/.env
+        required: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"  # API docs at http://localhost:8000/docs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *backend-env
+    env_file:
+      - path: backend/.env
+        required: false
+    depends_on:
+      backend:
+        condition: service_healthy  # the API applies migrations first
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:

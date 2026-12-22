@@ -158,3 +158,65 @@ def test_symbols_are_normalized_and_listed_active_first(h: Harness) -> None:
 
 def test_check_with_nothing_to_do(h: Harness) -> None:
     assert h.service.check(h.db) == 0
+
+
+# ---------------------------------------------------------------- review of PR #11
+@pytest.mark.parametrize("move", [0.9999505, -0.9999505])
+def test_moves_just_below_the_threshold_do_not_fire(h: Harness, move: float) -> None:
+    # Regression: 0.99995% was rounded to 1.0000% before comparing with a 1% alert.
+    original = h.env.provider.get_quote
+
+    def almost(symbol: str):  # type: ignore[no-untyped-def]
+        return original(symbol).model_copy(update={"change_percent": move})
+
+    h.env.provider.get_quote = almost  # type: ignore[method-assign]
+    h.add("day_move", "1")
+    assert h.service.check(h.db) == 0
+
+
+def test_rearming_respects_the_active_limit(h: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Regression: re-arming could push the number of active alerts past the cap.
+    monkeypatch.setattr("app.services.alerts.MAX_ACTIVE", 1)
+    paused = h.add("price_above", "500")
+    h.service.update(h.db, paused, AlertUpdate(active=False))
+    h.add("price_above", "600")
+    with pytest.raises(OrderRejected, match="at most 1 active"):
+        h.service.update(h.db, paused, AlertUpdate(active=True))
+
+
+def test_an_alert_paused_during_a_check_does_not_fire(
+    h: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Regression: the checker fired an alert the user paused while quotes were loading.
+    from sqlalchemy.orm import sessionmaker
+
+    alert_id = h.add("price_above", "95")
+    web = sessionmaker(bind=h.db.get_bind(), expire_on_commit=False)()  # the web app's session
+    original = h.env.market.quotes
+
+    def pause_while_fetching(symbols: list[str]):  # type: ignore[no-untyped-def]
+        quotes = original(symbols)
+        h.service.update(web, alert_id, AlertUpdate(active=False))
+        return quotes
+
+    monkeypatch.setattr(h.env.market, "quotes", pause_while_fetching)
+    assert h.service.check(h.db) == 0
+    assert h.db.scalars(select(Notification)).all() == []
+
+
+def test_an_alert_edited_during_a_check_does_not_fire_on_its_old_threshold(
+    h: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sqlalchemy.orm import sessionmaker
+
+    alert_id = h.add("price_above", "95")
+    web = sessionmaker(bind=h.db.get_bind(), expire_on_commit=False)()
+    original = h.env.market.quotes
+
+    def raise_threshold(symbols: list[str]):  # type: ignore[no-untyped-def]
+        quotes = original(symbols)
+        h.service.update(web, alert_id, AlertUpdate(threshold=D("150")))
+        return quotes
+
+    monkeypatch.setattr(h.env.market, "quotes", raise_threshold)
+    assert h.service.check(h.db) == 0

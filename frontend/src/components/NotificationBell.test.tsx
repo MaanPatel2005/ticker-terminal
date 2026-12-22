@@ -62,3 +62,49 @@ describe('NotificationBell', () => {
     expect(screen.queryByRole('list', { name: 'New alerts' })).not.toBeInTheDocument()
   })
 })
+
+describe('NotificationBell pop-ups (review of #11)', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('renders pop-ups outside the header so they stay on screen', async () => {
+    // Regression: the header's backdrop blur pushed the fixed pop-up off the top.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderWithProviders(
+      <header data-testid="header">
+        <NotificationBell />
+      </header>,
+    )
+    await screen.findByRole('button', { name: 'Notifications' })
+    addNotification('AAPL is above $250.00')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTIFICATION_POLL_MS + 100)
+    })
+    const toasts = await screen.findByRole('list', { name: 'New alerts' })
+    expect(toasts.parentElement).toBe(document.body)
+    expect(screen.getByTestId('header')).not.toContainElement(toasts)
+  })
+
+  it('queues bursts so every alert gets a pop-up', async () => {
+    // Regression: only three of four simultaneous alerts ever popped up.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderWithProviders(<NotificationBell />)
+    await screen.findByRole('button', { name: 'Notifications' })
+    for (const symbol of ['A', 'B', 'C', 'D']) addNotification(symbol + ' fired', false, symbol)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTIFICATION_POLL_MS + 100)
+    })
+
+    const toasts = await screen.findByRole('list', { name: 'New alerts' })
+    expect(
+      within(toasts)
+        .getAllByRole('status')
+        .map((t) => t.textContent),
+    ).toEqual([
+      expect.stringContaining('A fired'),
+      expect.stringContaining('B fired'),
+      expect.stringContaining('C fired'),
+    ])
+    await userEvent.click(within(toasts).getAllByRole('button', { name: 'Dismiss' })[0])
+    expect(await within(toasts).findByText('D fired')).toBeInTheDocument()
+  })
+})

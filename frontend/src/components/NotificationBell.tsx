@@ -1,5 +1,6 @@
 import { Bell, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 
 import type { AppNotification } from '../api/alerts'
@@ -11,6 +12,7 @@ import {
 import { formatRelative } from '../lib/format'
 
 const TOAST_MS = 8000
+const VISIBLE_TOASTS = 3
 
 /** Bell with an unread count, a dropdown of recent notifications, and pop-ups for new ones. */
 export function NotificationBell() {
@@ -23,21 +25,31 @@ export function NotificationBell() {
   const rootRef = useRef<HTMLDivElement>(null)
 
   // Pop up notifications that arrive while the app is open (not ones from before).
+  // Every arrival is queued; three show at a time and the next appears as one
+  // is dismissed or expires, so a burst of alerts never loses a pop-up.
   useEffect(() => {
     if (!data) return
     const maxId = Math.max(0, ...data.items.map((n) => n.id))
     if (newest.current !== null) {
-      const fresh = data.items.filter((n) => n.id > (newest.current ?? 0) && !n.read_at)
-      if (fresh.length) setToasts((t) => [...fresh, ...t].slice(0, 3))
+      const fresh = data.items
+        .filter((n) => n.id > (newest.current ?? 0) && !n.read_at)
+        .sort((a, b) => a.id - b.id)
+      if (fresh.length) setToasts((queue) => [...queue, ...fresh])
     }
     newest.current = Math.max(newest.current ?? 0, maxId)
   }, [data])
 
+  const visible = toasts.slice(0, VISIBLE_TOASTS)
+  const oldestVisible = visible[0]?.id
+
   useEffect(() => {
-    if (!toasts.length) return
-    const id = setTimeout(() => setToasts((t) => t.slice(0, -1)), TOAST_MS)
+    if (oldestVisible === undefined) return
+    const id = setTimeout(
+      () => setToasts((queue) => queue.filter((t) => t.id !== oldestVisible)),
+      TOAST_MS,
+    )
     return () => clearTimeout(id)
-  }, [toasts])
+  }, [oldestVisible])
 
   useEffect(() => {
     if (!open) return
@@ -146,39 +158,43 @@ export function NotificationBell() {
         </div>
       )}
 
-      {toasts.length > 0 && (
-        <ol
-          aria-label="New alerts"
-          className="fixed right-6 bottom-6 z-50 flex w-80 flex-col gap-2"
-        >
-          {toasts.map((t) => (
-            <li
-              key={t.id}
-              role="status"
-              className="rise-in flex items-start gap-3 rounded-xl border border-hairline bg-card p-4 shadow-float"
-            >
-              <Bell
-                size={16}
-                strokeWidth={1.5}
-                aria-hidden
-                className="mt-0.5 shrink-0 text-accent"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{t.title}</span>
-                <span className="mt-0.5 block text-xs text-secondary">{t.message}</span>
-              </span>
-              <button
-                type="button"
-                aria-label="Dismiss"
-                onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}
-                className="text-muted hover:text-text"
+      {/* Rendered into <body>: the header's backdrop blur would otherwise become the
+          containing block for this fixed list and push it off the top of the screen. */}
+      {visible.length > 0 &&
+        createPortal(
+          <ol
+            aria-label="New alerts"
+            className="fixed right-6 bottom-6 z-50 flex w-80 flex-col gap-2"
+          >
+            {visible.map((t) => (
+              <li
+                key={t.id}
+                role="status"
+                className="rise-in flex items-start gap-3 rounded-xl border border-hairline bg-card p-4 shadow-float"
               >
-                <X size={14} strokeWidth={1.5} aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
+                <Bell
+                  size={16}
+                  strokeWidth={1.5}
+                  aria-hidden
+                  className="mt-0.5 shrink-0 text-accent"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">{t.title}</span>
+                  <span className="mt-0.5 block text-xs text-secondary">{t.message}</span>
+                </span>
+                <button
+                  type="button"
+                  aria-label="Dismiss"
+                  onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}
+                  className="text-muted hover:text-text"
+                >
+                  <X size={14} strokeWidth={1.5} aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ol>,
+          document.body,
+        )}
     </div>
   )
 }
