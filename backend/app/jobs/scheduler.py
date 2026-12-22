@@ -1,6 +1,7 @@
 """Background jobs, run inside the API process with APScheduler.
 
-- Every 60 seconds: expire, trigger, and fill waiting orders (Phase 4a/4b).
+- Every 60 seconds: expire, trigger, and fill waiting orders (Phase 4a/4b),
+  and check price alerts (Phase 6).
 - Every 15 minutes: after a market close, save that day's equity snapshot (4c).
 - Weekdays at 5:15 PM ET: rebuild the S&P 500 screener data (Phase 5).
 - Every hour (first run at startup): rebuild the screener data only if it is
@@ -16,6 +17,7 @@ from datetime import UTC, datetime
 from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.services.alerts import AlertService
 from app.services.performance import PerformanceService
 from app.services.screener import ScreenerService
 from app.services.trading import TradingService
@@ -49,6 +51,16 @@ def snapshot_job(
         logger.exception("Equity snapshot job failed")
 
 
+def alerts_job(session_factory: sessionmaker[Session], alerts: Callable[[], AlertService]) -> None:
+    try:
+        with session_factory() as db:
+            fired = alerts().check(db)
+        if fired:
+            logger.info("Fired %d alert(s)", fired)
+    except Exception:
+        logger.exception("Alert check job failed")
+
+
 def screener_job(screener: Callable[[], ScreenerService], *, only_if_stale: bool = False) -> None:
     try:
         service = screener()
@@ -64,6 +76,7 @@ def start_scheduler(
     trading: Callable[[], TradingService],
     performance: Callable[[], PerformanceService],
     screener: Callable[[], ScreenerService],
+    alerts: Callable[[], AlertService],
 ) -> BackgroundScheduler:
     scheduler = BackgroundScheduler(timezone="UTC")
     scheduler.add_job(
@@ -72,6 +85,15 @@ def start_scheduler(
         seconds=60,
         args=[session_factory, trading],
         id="process-orders",
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        alerts_job,
+        "interval",
+        seconds=60,
+        args=[session_factory, alerts],
+        id="check-alerts",
         max_instances=1,
         coalesce=True,
     )

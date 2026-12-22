@@ -77,6 +77,14 @@ class PerformanceService:
             return None  # some closing price is not available yet
 
         with self._trading.lock:
+            # Fetching prices takes time. If the next session opened meanwhile, a
+            # fill may already have changed cash and shares: too late to save.
+            now = self._clock()
+            upcoming = order_session(now)
+            if last_closed_session(now) != session or (
+                upcoming is not None and upcoming.open <= now
+            ):
+                return None
             db.expire_all()  # see resets and fills made while prices were fetched
             account = self._trading.account(db)
             if self._start(account) != start or self._snapshot_exists(db, day):
@@ -179,8 +187,13 @@ class PerformanceService:
         the account is (weekly bars cannot say when their close happened).
         """
         window_start = market_date(start) - timedelta(days=10)
+        # Only settled closes: a bar for a session still in progress is not a close.
+        settled = last_closed_session(self._clock())
+        if settled is None:
+            return None
+        through = market_date(settled.open)
         try:
-            bars = self._market.daily_bars(BENCHMARK, window_start)
+            bars = self._market.daily_bars(BENCHMARK, window_start, through)
         except (ProviderError, SymbolNotFound):
             return None
         closes = []

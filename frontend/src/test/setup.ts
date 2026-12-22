@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 
 import { charts, createFakeChart } from './chartMock'
 import { server } from './server'
+import { resetAlertsStore } from './alertsStore'
 import { resetScreenerStore } from './screenerStore'
 import { resetTradingStore } from './tradingStore'
 
@@ -20,5 +21,6 @@ afterEach(() => {
   localStorage.clear()
   resetTradingStore()
   resetScreenerStore()
+  resetAlertsStore()
 })
 afterAll(() => server.close())

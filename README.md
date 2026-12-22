@@ -21,8 +21,8 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 | 3 | Market overview & economic data | ✅ Done |
 | 4 | Paper trading & watchlists | ✅ Done |
 | 5 | Screener | ✅ Done |
-| 6 | Alerts | ⏳ Next |
-| 7 | Scaling, Docker & hardening | |
+| 6 | Alerts | ✅ Done |
+| 7 | Scaling, Docker & hardening | ⏳ Next |
 | 8 | Forecasting | |
 
 ## Tech stack
@@ -54,6 +54,8 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 - **Screener:** filter all 503 S&P 500 stocks by sector, market cap, valuation, dividend yield,
   beta, returns, and distance from the 52-week high; start from strategy presets; save screens.
   The data is rebuilt every weekday after the close
+- **Price alerts:** get notified when a stock reaches a price or moves more than a set percent in a
+  day; a notification bell in the top bar, pop-ups for new alerts, and an Alerts page
 - **Performance vs the S&P 500:** a chart of the paper account's return since the start, next to
   SPY over the same period, from a snapshot saved after every market close
 - **Watchlists:** create, rename, and delete lists; add symbols from any stock page

@@ -4,6 +4,7 @@ import { NavLink } from 'react-router'
 import { BackendStatus } from './BackendStatus'
 import { Logo } from './Logo'
 import { MarketClock } from './MarketClock'
+import { NotificationBell } from './NotificationBell'
 import { NAV_ITEMS, SETTINGS_ITEM } from './navItems'
 import { ThemeToggle } from './ThemeToggle'
 import { TickerSearch } from './TickerSearch'
@@ -37,6 +38,7 @@ export function TopBar() {
         <div className="flex shrink-0 items-center gap-1">
           <MarketClock />
           <BackendStatus />
+          <NotificationBell />
           <ThemeToggle />
           <NavLink
             to={SETTINGS_ITEM.path}

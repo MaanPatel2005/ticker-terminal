@@ -80,6 +80,8 @@ class EconProvider(Protocol):
 class ScreenerDataProvider(Protocol):
     name: str
 
-    def get_daily_bars(self, symbols: list[str], period: str) -> dict[str, list[Bar]]: ...
+    def get_daily_bars(
+        self, symbols: list[str], period: str, *, dividend_adjusted: bool = True
+    ) -> dict[str, list[Bar]]: ...
 
     def get_fundamentals(self, symbols: list[str]) -> dict[str, dict[str, float | None]]: ...

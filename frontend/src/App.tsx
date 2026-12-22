@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router'
 import { NAV_ITEMS } from './components/navItems'
 import { OfflineBanner } from './components/OfflineBanner'
 import { TopBar } from './components/TopBar'
+import { AlertsPage } from './pages/AlertsPage'
 import { EconomyPage } from './pages/EconomyPage'
 import { HomePage } from './pages/HomePage'
 import { MarketPage } from './pages/MarketPage'
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="/watchlists" element={<WatchlistsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/screener" element={<ScreenerPage />} />
+          <Route path="/alerts" element={<AlertsPage />} />
           {NAV_ITEMS.filter((item) => !BUILT.has(item.path)).map((item) => (
             <Route
               key={item.path}

@@ -24,6 +24,7 @@ from app.providers.finnhub_provider import FinnhubProvider
 from app.providers.fred_provider import FredApiProvider, FredCsvProvider
 from app.providers.sec_edgar_provider import SecEdgarProvider
 from app.providers.yfinance_provider import YFinanceProvider
+from app.services.alerts import AlertService
 from app.services.company import CompanyService
 from app.services.econ import EconService
 from app.services.market_data import MarketDataService
@@ -116,3 +117,8 @@ def get_performance_service() -> PerformanceService:
 @lru_cache
 def get_screener_service() -> ScreenerService:
     return ScreenerService([_yfinance()], get_symbol_directory(), get_session_factory())
+
+
+@lru_cache
+def get_alert_service() -> AlertService:
+    return AlertService(get_market_data_service())

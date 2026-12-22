@@ -452,6 +452,13 @@ export const GLOSSARY = {
     what: 'Stocks with a beta of 0.7 or less: historically they moved much less than the market.',
     why: 'Defensive investors use them to smooth out swings in a portfolio.',
   },
+  price_alert: {
+    title: 'Price alert',
+    what: 'A notification when a stock reaches a price you set, or moves more than a percent you choose in one day.',
+    how: 'Alerts are checked every minute during market hours with delayed prices. Each fires once, then switches off until you re-arm it.',
+    why: 'You can plan entries and exits ahead of time instead of watching the screen.',
+    watch: 'With delayed data, the price may already be past your level when the alert arrives.',
+  },
 } satisfies Record<string, GlossaryEntry>
 
 export type GlossaryTerm = keyof typeof GLOSSARY

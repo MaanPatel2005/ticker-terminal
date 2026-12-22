@@ -1,6 +1,7 @@
 import { useParams } from 'react-router'
 
 import { AboutSection } from '../components/AboutSection'
+import { AlertMenu } from '../components/AlertMenu'
 import { FinancialsSection } from '../components/FinancialsSection'
 import { HelpTip } from '../components/HelpTip'
 import { NewsList } from '../components/NewsList'
@@ -35,7 +36,10 @@ export function SecurityPage() {
                 <h1 className="text-sm text-secondary">
                   <span className="font-medium text-text">{q.name ?? symbol}</span> · {symbol}
                 </h1>
-                <WatchlistMenu symbol={q.symbol} />
+                <div className="flex gap-2">
+                  <AlertMenu symbol={q.symbol} price={q.price} />
+                  <WatchlistMenu symbol={q.symbol} />
+                </div>
               </div>
             ) : (
               <h1 className="sr-only">{symbol}</h1>

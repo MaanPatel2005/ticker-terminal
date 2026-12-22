@@ -7,7 +7,7 @@
 |---|---|
 | **Owner / PM** | You |
 | **Developer** | Claude |
-| **Status** | Phase 5 complete — Phase 6 next |
+| **Status** | Phase 6 complete — Phase 7 next |
 | **Last updated** | 2026-12-21 |
 
 ---
@@ -79,6 +79,10 @@
 | D44 | Rate limits | Batch downloads go out in chunks of 100 with pauses; failed symbols and fundamentals are retried once; a stock without fresh data keeps its previous row | Yahoo rate-limits bursts; partial failures must never shrink the universe |
 | D45 | Equity snapshots | Saved only between the close (+20 min for delayed quotes) and the next open, only with closing prints for every holding and SPY, and published under the trading lock | A snapshot must reflect that day's close exactly |
 | D46 | Migrations on SQLite | Run in one transaction (manual BEGIN), so a refused or failing migration changes nothing | Partial downgrades lost data |
+| D47 | Alerts | Conditions: price at or above, price at or below, or a daily move of at least X% either way; checked every minute during regular hours with trusted session quotes; fire once, then re-arm | Simple, predictable, and never fires on yesterday's close |
+| D48 | Notifications | Stored in a `notification` table, polled by the frontend every 30 s, with pop-ups for ones that arrive while the app is open; kept (unlinked) when their alert is deleted | WebSockets replace polling in Phase 7 |
+| D49 | User data on downgrade | Migrations refuse to roll back while saved screens or alerts exist; market data that can be rebuilt (screener rows, snapshots) is not protected the same way | Never silently delete what the user typed |
+| D50 | Screener prices | Built only from settled sessions and split-adjusted (not dividend-adjusted) closes; a failed build is retried within the hour | "Last close" and "price return" must mean exactly that |
 
 ---
 
@@ -278,7 +282,7 @@ ticker-terminal/
 - Saved screens (name + filter set).
 
 ### 6.10 Alerts (in-app)
-- Conditions: price above X, price below X, % change in a day ≥ X.
+- Conditions: price at or above X, price at or below X, or a daily move of at least X% (up or down).
 - Checked by a background job every minute during market hours.
 - When triggered: notification bell badge + toast + alerts history. Alert auto-disables after firing (re-arm option).
 

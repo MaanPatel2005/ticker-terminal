@@ -29,6 +29,7 @@ from app.schemas.screener import (
     ScreenerStatus,
 )
 from app.services.fallback import first_success
+from app.services.market_hours import last_closed_session
 from app.services.ranges import market_date
 from app.services.symbols import SymbolDirectory
 from app.services.trading import NotFound
@@ -105,7 +106,10 @@ class ScreenerService:
         return True
 
     def refresh_if_stale(self, max_age_hours: float = 20) -> bool:
-        """Rebuild if the data is missing or older than `max_age_hours` (used at startup)."""
+        """Rebuild if the last build failed, or the data is missing or older than
+        `max_age_hours`. Runs hourly, so a failed build is retried within the hour."""
+        if self._last_error is not None:
+            return self.refresh()
         with self._sessions() as db:
             as_of = db.scalar(select(func.max(ScreenerRow.as_of)))
         if as_of is not None and (self._clock() - as_of).total_seconds() < max_age_hours * 3600:
@@ -128,7 +132,23 @@ class ScreenerService:
         """Download data and replace the screener table. Returns the number of rows."""
         stocks = [s for s in self._symbols.all() if s.type == "stock"]
         tickers = [s.symbol for s in stocks]
-        bars = first_success(self._providers, lambda p: p.get_daily_bars(tickers, "2y"))
+        # The screener shows prices from the last close. During trading hours
+        # Yahoo also returns today's unfinished bar, so cut bars off at the last
+        # settled session, and treat a stock missing that session as stale.
+        settled = last_closed_session(self._clock())
+        if settled is None:
+            raise ProviderError("no closed trading session yet")
+        session_day = market_date(settled.open)
+        raw = first_success(
+            self._providers,
+            # Split-adjusted but not dividend-adjusted: returns are price returns.
+            lambda p: p.get_daily_bars(tickers, "2y", dividend_adjusted=False),
+        )
+        bars: dict[str, list[Bar]] = {}
+        for sym, downloaded in raw.items():
+            settled_bars = [b for b in downloaded if market_date(b.time) <= session_day]
+            if settled_bars and market_date(settled_bars[-1].time) == session_day:
+                bars[sym] = settled_bars
         try:
             fundamentals = first_success(self._providers, lambda p: p.get_fundamentals(tickers))
         except ProviderError:

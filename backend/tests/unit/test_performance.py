@@ -158,6 +158,51 @@ def test_a_reset_during_a_snapshot_wins(env: Env, monkeypatch: pytest.MonkeyPatc
     assert env.db.scalars(select(EquitySnapshot)).all() == []
 
 
+def test_a_fill_at_the_open_during_a_snapshot_cancels_it(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Regression: a snapshot that started before the open saved cash after a fill.
+    env.provider.as_of = MONDAY_CLOSE
+    env.clock.now = MONDAY_CLOSE + timedelta(hours=17, minutes=25)  # Tue 9:25 AM ET
+    service = perf(env)
+    original = service._closing_prices
+
+    def open_and_fill(symbols, close):  # type: ignore[no-untyped-def]
+        prices = original(symbols, close)
+        env.clock.now = MONDAY_CLOSE + timedelta(hours=17, minutes=31)  # 9:31: market open
+        env.provider.as_of = env.clock.now
+        place(env, "buy", 10)  # fills immediately
+        return prices
+
+    monkeypatch.setattr(service, "_closing_prices", open_and_fill)
+    assert service.record_snapshot(env.db) is None
+    assert env.db.scalars(select(EquitySnapshot)).all() == []
+
+
+def test_an_evening_reset_does_not_reuse_a_midday_spy_bar(env: Env) -> None:
+    # Regression: SPY bars cached at noon (with an unfinished bar) were reused after the close.
+    account = env.trading.account(env.db)
+    today = MARKET_OPEN.astimezone(MARKET_TZ).replace(hour=0, minute=0)
+    env.provider.bars = make_bars([400.0], int(today.timestamp()) - 86400 * 3) + make_bars(
+        [410.0],
+        int(today.timestamp()),  # Monday's bar, still trading at noon
+    )
+    perf(env)._benchmark_base(account.created_at)  # a midday Portfolio visit fills the cache
+
+    env.provider.bars = env.provider.bars[:-1] + make_bars([415.0], int(today.timestamp()))
+    env.clock.now = MONDAY_CLOSE + timedelta(hours=2)  # reset at 6 PM
+    evening_start = MONDAY_CLOSE + timedelta(hours=2)
+    assert perf(env)._benchmark_base(evening_start) == D("415.0000")  # the real close
+
+
+def test_benchmark_ignores_the_session_in_progress(env: Env) -> None:
+    today = MARKET_OPEN.astimezone(MARKET_TZ).replace(hour=0, minute=0)
+    env.provider.bars = make_bars([400.0], int(today.timestamp()) - 86400 * 3) + make_bars(
+        [999.0], int(today.timestamp())
+    )
+    assert perf(env)._benchmark_base(MARKET_OPEN) == D("400.0000")
+
+
 def test_old_accounts_still_use_a_daily_baseline(env: Env) -> None:
     # Regression: after 330 days the baseline came from weekly bars.
     account = env.trading.account(env.db)
