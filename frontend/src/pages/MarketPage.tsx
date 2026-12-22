@@ -11,14 +11,7 @@ import { Stamp } from '../components/Stamp'
 import type { GlossaryTerm } from '../help/glossary'
 import { useIndices, useSectors, useSnapshot } from '../hooks/overview'
 import { formatDate, formatNumber, formatPercent, trendClass } from '../lib/format'
-
-/** ETF that tracks each index, so a card can open a chartable page. */
-const INDEX_ETF: Record<string, string> = {
-  '^GSPC': 'SPY',
-  '^IXIC': 'QQQ',
-  '^DJI': 'DIA',
-  '^RUT': 'IWM',
-}
+import { INDEX_ETF } from '../lib/indexEtfs'
 
 type MoverTab = 'gainers' | 'losers' | 'most_active'
 

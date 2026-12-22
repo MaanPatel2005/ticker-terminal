@@ -125,9 +125,23 @@ def test_statement_from_frame_maps_rows_and_derives() -> None:
     assert "dividends_paid" not in by_key  # no data at all, so the row is hidden
 
 
+class FakeFunds:
+    fund_operations = pd.DataFrame(
+        {"VOO": [0.0003], "Category Average": [0.004]}, index=["Annual Report Expense Ratio"]
+    )
+
+
+class BrokenFunds:
+    @property
+    def fund_operations(self) -> pd.DataFrame:
+        raise RuntimeError("no fund data")
+
+
 class FakeTicker:
     info: dict[str, Any] = {}
     news: list[dict[str, Any]] = []
+    news_counts: list[int] = []
+    funds_data: Any = FakeFunds()
     income_stmt = pd.DataFrame()
     error: Exception | None = None
 
@@ -135,12 +149,18 @@ class FakeTicker:
         if FakeTicker.error:
             raise FakeTicker.error
 
+    def get_news(self, count: int = 10) -> list[dict[str, Any]]:
+        FakeTicker.news_counts.append(count)
+        return FakeTicker.news[:count]
+
 
 @pytest.fixture
 def fake_yf(monkeypatch: pytest.MonkeyPatch) -> type[FakeTicker]:
     FakeTicker.error = None
     FakeTicker.info = {}
     FakeTicker.news = []
+    FakeTicker.news_counts = []
+    FakeTicker.funds_data = FakeFunds()
     FakeTicker.income_stmt = pd.DataFrame()
     monkeypatch.setattr(yfinance_provider.yf, "Ticker", FakeTicker)
     return FakeTicker
@@ -175,7 +195,9 @@ def test_yfinance_news(fake_yf: type[FakeTicker]) -> None:
         {"title": f"H{i}", "link": f"https://e.com/{i}", "providerPublishTime": 1781528400 + i}
         for i in range(3)
     ]
-    assert [i.headline for i in YFinanceProvider().get_news(None, 2)] == ["H2", "H1"]
+    fake_yf.news = fake_yf.news * 10  # 30 items available
+    assert len(YFinanceProvider().get_news("AAPL", 20)) == 20
+    assert fake_yf.news_counts[-1] == 20  # regression: `.news` only ever asked for 10
     fake_yf.error = RuntimeError("YAHOO! FINANCE IS CURRENTLY DOWN!")
     with pytest.raises(ProviderError):
         YFinanceProvider().get_news("AAPL", 5)
@@ -232,3 +254,22 @@ def test_finnhub_empty_news_is_an_error() -> None:
     respx.get(f"{BASE_URL}/news").mock(return_value=httpx.Response(200, json=[]))
     with pytest.raises(ProviderError, match="no news"):
         FinnhubProvider("k").get_news(None, 10)
+
+
+def test_etf_yield_and_expense_ratio_fallbacks() -> None:
+    # VOO-style: no percent fields, only the fractional `yield` and fund data.
+    profile = profile_from_info(
+        SPY, {"longName": "VOO", "yield": 0.011}, fund_expense_fraction=0.0003
+    )
+    assert profile.stats.dividend_yield == pytest.approx(1.1)
+    assert profile.stats.expense_ratio == pytest.approx(0.03)
+
+
+def test_get_profile_reads_fund_data_only_when_needed(fake_yf: type[FakeTicker]) -> None:
+    fake_yf.info = {"longName": "Vanguard S&P 500 ETF"}
+    assert YFinanceProvider().get_profile(SPY).stats.expense_ratio == pytest.approx(0.03)
+
+    fake_yf.funds_data = BrokenFunds()  # fund data failing must not lose the profile
+    profile = YFinanceProvider().get_profile(SPY)
+    assert profile.name == "Vanguard S&P 500 ETF"
+    assert profile.stats.expense_ratio is None

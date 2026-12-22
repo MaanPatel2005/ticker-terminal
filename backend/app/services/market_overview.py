@@ -156,7 +156,9 @@ class MarketOverviewService:
         bars_by_symbol, _ = self._cache.get_or_fetch(
             ("sector-bars",),
             900,
-            lambda: first_success(self._providers, lambda p: p.get_daily_bars(list(SECTORS), "1y")),
+            # Two years, so the prior year's last close (the YTD baseline) is always
+            # included, even in late December.
+            lambda: first_success(self._providers, lambda p: p.get_daily_bars(list(SECTORS), "2y")),
             fallback_on=(ProviderError,),
         )
         return [

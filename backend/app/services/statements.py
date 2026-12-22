@@ -11,6 +11,7 @@ from. Each row lists:
 
 from dataclasses import dataclass
 from datetime import date
+from typing import Literal
 
 from app.schemas.company import StatementKind, StatementPeriod, StatementRow
 
@@ -23,6 +24,15 @@ class RowDef:
     yahoo: tuple[str, ...] = ()
     per_share: bool = False
     outflow: bool = False
+    # How to combine several `edgar` concepts reported for the same period:
+    # "first" keeps the first concept's value; "max" keeps the largest (used for
+    # revenue, where contract revenue can be only part of consolidated revenue).
+    edgar_combine: Literal["first", "max"] = "first"
+    # Concepts used only for periods with no `edgar` value at all.
+    edgar_fallback: tuple[str, ...] = ()
+    # Components added together for periods still missing, e.g. operating cash
+    # from continuing plus discontinued operations.
+    edgar_sum: tuple[str, ...] = ()
 
 
 ROWS: dict[StatementKind, list[RowDef]] = {
@@ -31,10 +41,13 @@ ROWS: dict[StatementKind, list[RowDef]] = {
             "revenue",
             "Revenue",
             edgar=(
-                "RevenueFromContractWithCustomerExcludingAssessedTax",
                 "Revenues",
+                "RevenueFromContractWithCustomerExcludingAssessedTax",
                 "SalesRevenueNet",
             ),
+            edgar_combine="max",
+            # Banks report "net revenue" (after interest expense) as their top line.
+            edgar_fallback=("RevenuesNetOfInterestExpense",),
             yahoo=("Total Revenue", "Operating Revenue"),
         ),
         RowDef(
@@ -105,12 +118,19 @@ ROWS: dict[StatementKind, list[RowDef]] = {
             "operating_cash_flow",
             "Operating cash flow",
             edgar=("NetCashProvidedByUsedInOperatingActivities",),
+            edgar_sum=(
+                "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
+                "CashProvidedByUsedInOperatingActivitiesDiscontinuedOperations",
+            ),
             yahoo=("Operating Cash Flow",),
         ),
         RowDef(
             "capex",
             "Capital expenditures",
-            edgar=("PaymentsToAcquirePropertyPlantAndEquipment",),
+            edgar=(
+                "PaymentsToAcquirePropertyPlantAndEquipment",
+                "PaymentsToAcquireProductiveAssets",
+            ),
             yahoo=("Capital Expenditure",),
             outflow=True,
         ),

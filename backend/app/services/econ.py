@@ -59,6 +59,27 @@ def value_on_or_before(points: list[EconPoint], day: date) -> EconPoint | None:
     return earlier[-1] if earlier else None
 
 
+def years_back(day: date, years: int) -> date:
+    """The same calendar day `years` earlier; Feb 29 falls back to Feb 28."""
+    try:
+        return day.replace(year=day.year - years)
+    except ValueError:
+        return day.replace(year=day.year - years, day=28)
+
+
+def observation_date(dates_by_tenor: dict[str, set[date]], target: date) -> date | None:
+    """The latest date on or before `target` with a yield for every tenor.
+
+    Falls back to the 10-year series alone if no date has all tenors.
+    """
+    filled = [d for d in dates_by_tenor.values() if d]
+    common = set.intersection(*filled) if filled else set()
+    candidates = [d for d in common if d <= target] or [
+        d for d in dates_by_tenor.get("10Y", set()) if d <= target
+    ]
+    return max(candidates) if candidates else None
+
+
 class EconService:
     def __init__(
         self,
@@ -81,11 +102,13 @@ class EconService:
 
     def series(self, key: str, years: int = 10) -> EconSeries:
         spec = SERIES[key]
-        today = self._clock().date()
-        start = date(today.year - years - (1 if spec.yoy else 0), 1, 1)
-        points, source = self._fetch(spec.fred_id, start)
+        display_start = years_back(self._clock().date(), years)
+        # Year-over-year values need the 12 months before the window, too.
+        fetch_start = years_back(display_start, 1) if spec.yoy else display_start
+        points, source = self._fetch(spec.fred_id, fetch_start.replace(day=1))
         if spec.yoy:
             points = year_over_year(points)
+        points = [p for p in points if p.date >= display_start]
         return EconSeries(
             id=key,
             title=spec.title,
@@ -121,19 +144,25 @@ class EconService:
             fetched = list(pool.map(lambda t: self._fetch(t[1], start), TENORS))
         by_tenor = {tenor[0]: points for tenor, (points, _) in zip(TENORS, fetched, strict=True)}
 
-        latest_date = max(p[-1].date for p in by_tenor.values() if p)
+        values = {t: {p.date: p.value for p in pts} for t, pts in by_tenor.items()}
+        dates = {t: set(v) for t, v in values.items()}
+        latest = observation_date(dates, date.max)
+        if latest is None:
+            raise ProviderError("no Treasury yields available")
         targets = [
-            ("Latest", latest_date),
-            ("1 month ago", latest_date - timedelta(days=30)),
-            ("1 year ago", latest_date - timedelta(days=365)),
+            ("Latest", latest),
+            ("1 month ago", latest - timedelta(days=30)),
+            ("1 year ago", latest - timedelta(days=365)),
         ]
         curves = []
         for label, target in targets:
-            points = []
-            for tenor, _, months in TENORS:
-                hit = value_on_or_before(by_tenor[tenor], target)
-                points.append(
-                    YieldPoint(tenor=tenor, months=months, value=hit.value if hit else None)
-                )
-            curves.append(YieldCurve(label=label, date=target, points=points))
+            # Use one real trading day per curve, and date the curve by it.
+            day = observation_date(dates, target)
+            if day is None:
+                continue
+            points = [
+                YieldPoint(tenor=tenor, months=months, value=values[tenor].get(day))
+                for tenor, _, months in TENORS
+            ]
+            curves.append(YieldCurve(label=label, date=day, points=points))
         return YieldCurves(curves=curves, source=fetched[0][1])

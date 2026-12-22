@@ -6,6 +6,7 @@ is converted into ProviderError so the service layer can fall back.
 
 import logging
 import math
+import threading
 from datetime import UTC, datetime
 from typing import Any
 
@@ -32,6 +33,12 @@ from app.services.statements import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+# yf.download keeps its results in one process-wide buffer and waits until that
+# buffer holds as many results as it asked for. Two downloads at once can mix
+# their results, so only one batch download may run at a time.
+_DOWNLOAD_LOCK = threading.Lock()
 
 
 def to_yahoo_symbol(symbol: str) -> str:
@@ -68,8 +75,21 @@ def _text(value: Any) -> str | None:
     return (str(value).strip() or None) if value else None
 
 
-def profile_from_info(info: SymbolInfo, raw: dict[str, Any]) -> CompanyProfile:
+def profile_from_info(
+    info: SymbolInfo, raw: dict[str, Any], *, fund_expense_fraction: float | None = None
+) -> CompanyProfile:
+    """Map yfinance `info` to our profile.
+
+    Units: `dividendYield` and `netExpenseRatio` are already percents (0.33 = 0.33%),
+    while ETF `yield` and the fund-data expense ratio are fractions (0.011 = 1.1%).
+    """
     is_etf = info.type == "etf"
+    dividend_yield = _num(raw.get("dividendYield"))
+    if dividend_yield is None and is_etf and (fraction := _num(raw.get("yield"))) is not None:
+        dividend_yield = fraction * 100
+    expense_ratio = _num(raw.get("netExpenseRatio")) if is_etf else None
+    if expense_ratio is None and is_etf and fund_expense_fraction is not None:
+        expense_ratio = fund_expense_fraction * 100
     place = ", ".join(str(p) for p in (raw.get("city"), raw.get("state"), raw.get("country")) if p)
     return CompanyProfile(
         symbol=info.symbol,
@@ -86,12 +106,11 @@ def profile_from_info(info: SymbolInfo, raw: dict[str, Any]) -> CompanyProfile:
             pe_ratio=_num(raw.get("trailingPE")),
             forward_pe=_num(raw.get("forwardPE")),
             eps=_num(raw.get("trailingEps")),
-            # yfinance reports dividendYield already in percent (0.33 = 0.33%)
-            dividend_yield=_num(raw.get("dividendYield")),
+            dividend_yield=dividend_yield,
             beta=_num(raw.get("beta")) or _num(raw.get("beta3Year")),
             avg_volume=_int(raw.get("averageVolume")),
             shares_outstanding=_int(raw.get("sharesOutstanding")),
-            expense_ratio=_num(raw.get("netExpenseRatio")) if is_etf else None,
+            expense_ratio=expense_ratio,
             fund_assets=_num(raw.get("totalAssets")) if is_etf else None,
         ),
         source="yfinance",
@@ -145,6 +164,17 @@ def statement_from_frame(
             StatementRow(key=row.key, label=row.label, per_share=row.per_share, values=values)
         )
     return prune_empty([c.date() for c in columns], fill_derived(rows))
+
+
+def _fund_expense_fraction(ticker: Any) -> float | None:
+    """Expense ratio from Yahoo's fund data, as a fraction. Best effort: a failure
+    here must not throw away an otherwise good profile."""
+    try:
+        operations = ticker.funds_data.fund_operations
+        return _num(operations.loc["Annual Report Expense Ratio"].iloc[0])
+    except Exception:
+        logger.debug("No fund operations data", exc_info=True)
+        return None
 
 
 STATEMENT_ATTRS: dict[tuple[str, str], str] = {
@@ -247,12 +277,16 @@ class YFinanceProvider:
     # ---- Phase 2: profile, statements, news --------------------------------
     def get_profile(self, info: SymbolInfo) -> CompanyProfile:
         try:
-            raw = yf.Ticker(to_yahoo_symbol(info.symbol)).info
+            ticker = yf.Ticker(to_yahoo_symbol(info.symbol))
+            raw = ticker.info
         except Exception as exc:
             raise ProviderError(f"yfinance info failed for {info.symbol}: {exc}") from exc
         if not raw or not (raw.get("longName") or raw.get("shortName")):
             raise ProviderError(f"yfinance returned no profile for {info.symbol}")
-        return profile_from_info(info, raw)
+        fund_expense = None
+        if info.type == "etf" and _num(raw.get("netExpenseRatio")) is None:
+            fund_expense = _fund_expense_fraction(ticker)
+        return profile_from_info(info, raw, fund_expense_fraction=fund_expense)
 
     def get_financials(
         self, info: SymbolInfo, statement: StatementKind, period: PeriodKind
@@ -278,7 +312,8 @@ class YFinanceProvider:
     def get_news(self, symbol: str | None, limit: int) -> list[NewsItem]:
         """Company news, or market news (via SPY) when symbol is None."""
         try:
-            raw = yf.Ticker(to_yahoo_symbol(symbol or "SPY")).news or []
+            # `.news` always asks Yahoo for 10 items; get_news takes a count.
+            raw = yf.Ticker(to_yahoo_symbol(symbol or "SPY")).get_news(count=limit) or []
         except Exception as exc:
             raise ProviderError(f"yfinance news failed: {exc}") from exc
         items = news_from_yahoo(raw)
@@ -291,15 +326,16 @@ class YFinanceProvider:
         """Daily bars for many symbols in one batch download. Keys use our symbols."""
         to_ours = {to_yahoo_symbol(s): s for s in symbols}
         try:
-            frame = yf.download(
-                list(to_ours),
-                period=period,
-                interval="1d",
-                group_by="ticker",
-                auto_adjust=True,
-                threads=True,
-                progress=False,
-            )
+            with _DOWNLOAD_LOCK:
+                frame = yf.download(
+                    list(to_ours),
+                    period=period,
+                    interval="1d",
+                    group_by="ticker",
+                    auto_adjust=True,
+                    threads=True,
+                    progress=False,
+                )
         except Exception as exc:
             raise ProviderError(f"yfinance batch download failed: {exc}") from exc
         if frame is None or frame.empty:

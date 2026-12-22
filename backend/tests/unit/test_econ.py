@@ -5,7 +5,15 @@ import pytest
 from app.core.cache import TTLCache
 from app.providers.base import ProviderError
 from app.schemas.overview import EconPoint
-from app.services.econ import SERIES, TENORS, EconService, value_on_or_before, year_over_year
+from app.services.econ import (
+    SERIES,
+    TENORS,
+    EconService,
+    observation_date,
+    value_on_or_before,
+    year_over_year,
+    years_back,
+)
 from tests.fakes import FIXED_NOW
 
 
@@ -46,14 +54,19 @@ class FakeFred:
         if series_id.startswith("DGS"):
             months = next(m for _, fred, m in TENORS if fred == series_id)
             # daily points for ~400 days, yield = 4 + months/1000, shifted up 0.5 a year ago
+            # Trading days only (no weekends), like real Treasury data.
+            days = [FIXED_NOW.date() - timedelta(days=d) for d in range(400, -1, -1)]
             return [
                 EconPoint(
-                    date=FIXED_NOW.date() - timedelta(days=d),
-                    value=round(4 + months / 1000 + (0.5 if d > 300 else 0), 3),
+                    date=day,
+                    value=round(
+                        4 + months / 1000 + (0.5 if (FIXED_NOW.date() - day).days > 300 else 0), 3
+                    ),
                 )
-                for d in range(400, -1, -1)
+                for day in days
+                if day.weekday() < 5
             ]
-        return monthly([100.0 + i for i in range(36)], date(2023, 7, 1))
+        return monthly([100.0 + i for i in range(120)], date(2016, 7, 1))
 
 
 def econ(provider: FakeFred) -> EconService:
@@ -63,8 +76,8 @@ def econ(provider: FakeFred) -> EconService:
 def test_series_metadata_and_latest() -> None:
     result = econ(FakeFred()).series("unemployment")
     assert result.title == "Unemployment rate"
-    assert result.latest is not None and result.latest.value == 135.0
-    assert result.previous is not None and result.previous.value == 134.0
+    assert result.latest is not None and result.latest.value == 219.0
+    assert result.previous is not None and result.previous.value == 218.0
     assert result.source == "fake-fred"
 
 
@@ -72,7 +85,7 @@ def test_cpi_is_converted_to_year_over_year() -> None:
     result = econ(FakeFred()).series("cpi")
     assert result.units == "%"
     assert result.latest is not None
-    assert result.latest.value == pytest.approx((135 / 123 - 1) * 100, abs=0.01)
+    assert result.latest.value == pytest.approx((219 / 207 - 1) * 100, abs=0.01)
 
 
 def test_series_cached() -> None:
@@ -92,6 +105,35 @@ def test_overview_skips_failures() -> None:
 def test_overview_all_failing() -> None:
     with pytest.raises(ProviderError):
         econ(FakeFred(fail={s.fred_id for s in SERIES.values()})).overview()
+
+
+def test_years_back_handles_leap_day() -> None:
+    assert years_back(date(2028, 2, 29), 1) == date(2027, 2, 28)
+    assert years_back(date(2026, 12, 22), 5) == date(2021, 12, 22)
+
+
+def test_series_covers_exactly_the_selected_years() -> None:
+    # Regression: 5Y started on January 1, almost a year too early.
+    result = econ(FakeFred()).series("unemployment", years=5)  # FIXED_NOW is Jun 15, 2026
+    assert result.points[0].date == date(2021, 7, 1)
+    cpi = econ(FakeFred()).series("cpi", years=5)
+    assert cpi.points[0].date == date(2021, 7, 1)  # earlier months only feed the YoY math
+
+
+def test_observation_date_needs_all_tenors() -> None:
+    dates = {"1M": {date(2026, 6, 10)}, "10Y": {date(2026, 6, 10), date(2026, 6, 11)}}
+    assert observation_date(dates, date(2026, 6, 12)) == date(2026, 6, 10)
+    assert observation_date({"1M": set(), "10Y": {date(2026, 6, 11)}}, date(2026, 6, 12)) == date(
+        2026, 6, 11
+    )
+    assert observation_date({"10Y": {date(2026, 6, 11)}}, date(2026, 6, 1)) is None
+
+
+def test_yield_curves_are_dated_by_a_real_trading_day() -> None:
+    # Regression: a weekend target date was shown as the curve date.
+    curves = econ(FakeFred()).yield_curves().curves
+    assert all(c.date.weekday() < 5 for c in curves)
+    assert all(p.value is not None for c in curves for p in c.points)
 
 
 def test_yield_curves_today_month_and_year_ago() -> None:

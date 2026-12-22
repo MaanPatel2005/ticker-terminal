@@ -47,3 +47,10 @@ def test_early_close_on_christmas_eve() -> None:
     assert status.early_close
     assert status.next_close == et(2026, 12, 24, 13, 0)
     assert market_status(et(2026, 12, 24, 13, 30)).state == "post"
+
+
+def test_after_hours_ends_at_five_on_an_early_close_day() -> None:
+    # Regression: after hours was reported until 8 PM on early-close days.
+    assert market_status(et(2026, 12, 24, 16, 59)).state == "post"
+    assert market_status(et(2026, 12, 24, 17, 0)).state == "closed"
+    assert market_status(et(2026, 12, 21, 19, 59)).state == "post"  # normal day: until 8 PM
