@@ -7,7 +7,14 @@ provider can be swapped or used as a fallback without touching other code.
 from datetime import datetime
 from typing import Protocol
 
-from app.schemas.market import Bar, Quote
+from app.schemas.company import (
+    CompanyProfile,
+    FinancialStatement,
+    NewsItem,
+    PeriodKind,
+    StatementKind,
+)
+from app.schemas.market import Bar, Quote, SymbolInfo
 
 
 class ProviderError(Exception):
@@ -28,4 +35,26 @@ class MarketDataProvider(Protocol):
         start: datetime | None = None,
     ) -> list[Bar]:
         """Return bars oldest-first. Pass either `period` (e.g. "1d") or `start`."""
+        ...
+
+
+class ProfileProvider(Protocol):
+    name: str
+
+    def get_profile(self, info: SymbolInfo) -> CompanyProfile: ...
+
+
+class FinancialsProvider(Protocol):
+    name: str
+
+    def get_financials(
+        self, info: SymbolInfo, statement: StatementKind, period: PeriodKind
+    ) -> FinancialStatement: ...
+
+
+class NewsProvider(Protocol):
+    name: str
+
+    def get_news(self, symbol: str | None, limit: int) -> list[NewsItem]:
+        """Company news, or general market news when symbol is None. Newest first."""
         ...

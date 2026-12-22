@@ -1,16 +1,24 @@
 import { useParams } from 'react-router'
 
+import { AboutSection } from '../components/AboutSection'
+import { FinancialsSection } from '../components/FinancialsSection'
 import { HelpTip } from '../components/HelpTip'
+import { NewsList } from '../components/NewsList'
 import { QuotePanel } from '../components/QuotePanel'
 import type { GlossaryTerm } from '../help/glossary'
+import { useNews, useProfile } from '../hooks/company'
 import { useQuote } from '../hooks/market'
-import { formatCompact, formatPrice } from '../lib/format'
+import { formatCompact, formatNumber, formatPercentValue, formatPrice } from '../lib/format'
 
-/** One stock or ETF: price, chart with indicators, and key stats. */
+/** One stock or ETF: price and chart, about, financials, news, and key stats. */
 export function SecurityPage() {
   const symbol = (useParams().symbol ?? '').toUpperCase()
   const quote = useQuote(symbol)
+  const profile = useProfile(symbol)
+  const news = useNews(quote.data ? symbol : null, 8)
   const q = quote.data
+  const p = profile.data
+  const isEtf = p?.type === 'etf'
 
   return (
     <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -29,6 +37,21 @@ export function SecurityPage() {
             )
           }
         />
+
+        {q && (
+          <>
+            {p && <AboutSection profile={p} />}
+            {p && !isEtf && <FinancialsSection key={symbol} symbol={symbol} />}
+            <section aria-labelledby="news" className="mt-12">
+              <h2 id="news" className="text-xl font-medium">
+                News
+              </h2>
+              <div className="mt-2">
+                <NewsList items={news.data} isError={news.isError} isPending={news.isPending} />
+              </div>
+            </section>
+          </>
+        )}
       </div>
 
       {q && (
@@ -59,10 +82,32 @@ export function SecurityPage() {
               />
               <Stat label="Volume" term="volume" value={formatCompact(q.volume)} />
               <Stat
+                label="Avg volume"
+                term="avg_volume"
+                value={formatCompact(p?.stats.avg_volume)}
+              />
+              <Stat
                 label="Market cap"
                 term="market_cap"
                 value={formatCompact(q.market_cap, { dollars: true })}
               />
+              <Stat label="P/E ratio" term="pe_ratio" value={formatNumber(p?.stats.pe_ratio)} />
+              {!isEtf && (
+                <>
+                  <Stat
+                    label="Forward P/E"
+                    term="forward_pe"
+                    value={formatNumber(p?.stats.forward_pe)}
+                  />
+                  <Stat label="EPS (TTM)" term="eps" value={formatPrice(p?.stats.eps)} />
+                </>
+              )}
+              <Stat
+                label="Dividend yield"
+                term="dividend_yield"
+                value={formatPercentValue(p?.stats.dividend_yield)}
+              />
+              <Stat label="Beta" term="beta" value={formatNumber(p?.stats.beta)} />
             </dl>
             <p className="mt-3 font-mono text-xs text-muted">Source: {q.source}</p>
           </section>

@@ -68,3 +68,69 @@ class FakeProvider:
         if self.fail:
             raise ProviderError(f"{self.name} is down")
         return self.bars
+
+
+# ---------------------------------------------------------------- Phase 2
+from app.schemas.company import (  # noqa: E402
+    CompanyProfile,
+    FinancialStatement,
+    NewsItem,
+    PeriodKind,
+    StatementKind,
+    StatementPeriod,
+    StatementRow,
+)
+
+SYMBOLS[0] = SymbolInfo(
+    symbol="AAPL",
+    name="Apple Inc.",
+    type="stock",
+    category="Information Technology",
+    cik="0000320193",
+)
+
+
+class FakeCompanyProvider:
+    def __init__(self, name: str = "fake", fail: bool = False) -> None:
+        self.name = name
+        self.fail = fail
+        self.calls: list[tuple[str, ...]] = []
+
+    def _check(self) -> None:
+        if self.fail:
+            raise ProviderError(f"{self.name} is down")
+
+    def get_profile(self, info: SymbolInfo) -> CompanyProfile:
+        self.calls.append(("profile", info.symbol))
+        self._check()
+        return CompanyProfile(
+            symbol=info.symbol, name=info.name, type=info.type, sector="Tech", source=self.name
+        )
+
+    def get_financials(
+        self, info: SymbolInfo, statement: StatementKind, period: PeriodKind
+    ) -> FinancialStatement:
+        self.calls.append(("financials", info.symbol, statement, period))
+        self._check()
+        return FinancialStatement(
+            symbol=info.symbol,
+            statement=statement,
+            period=period,
+            periods=[StatementPeriod(end=FIXED_NOW.date(), label="Jun 2026")],
+            rows=[StatementRow(key="revenue", label="Revenue", values=[100.0])],
+            source=self.name,
+        )
+
+    def get_news(self, symbol: str | None, limit: int) -> list[NewsItem]:
+        self.calls.append(("news", symbol or ""))
+        self._check()
+        return [
+            NewsItem(
+                id=f"{symbol or 'market'}-{i}",
+                headline=f"Headline {i}",
+                source="Wire",
+                url=f"https://example.com/{i}",
+                published_at=FIXED_NOW,
+            )
+            for i in range(limit)
+        ]

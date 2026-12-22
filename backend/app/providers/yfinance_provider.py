@@ -12,7 +12,24 @@ from typing import Any
 import yfinance as yf
 
 from app.providers.base import ProviderError
-from app.schemas.market import Bar, Quote
+from app.schemas.company import (
+    CompanyProfile,
+    CompanyStats,
+    FinancialStatement,
+    NewsItem,
+    PeriodKind,
+    StatementKind,
+    StatementRow,
+)
+from app.schemas.market import Bar, Quote, SymbolInfo
+from app.services.statements import (
+    ANNUAL_PERIODS,
+    QUARTERLY_PERIODS,
+    ROWS,
+    fill_derived,
+    make_periods,
+    prune_empty,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +57,104 @@ def _last_trade_time(ticker: Any) -> datetime:
     except Exception:  # metadata is best-effort
         logger.debug("No regularMarketTime available", exc_info=True)
     return datetime.now(UTC)
+
+
+def _int(value: Any) -> int | None:
+    number = _num(value)
+    return int(number) if number is not None else None
+
+
+def _text(value: Any) -> str | None:
+    return (str(value).strip() or None) if value else None
+
+
+def profile_from_info(info: SymbolInfo, raw: dict[str, Any]) -> CompanyProfile:
+    is_etf = info.type == "etf"
+    place = ", ".join(str(p) for p in (raw.get("city"), raw.get("state"), raw.get("country")) if p)
+    return CompanyProfile(
+        symbol=info.symbol,
+        name=_text(raw.get("longName")) or _text(raw.get("shortName")) or info.name,
+        type=info.type,
+        sector=None if is_etf else _text(raw.get("sector")),
+        industry=None if is_etf else _text(raw.get("industry")),
+        category=_text(raw.get("category")) if is_etf else None,
+        employees=_int(raw.get("fullTimeEmployees")),
+        website=_text(raw.get("website")),
+        headquarters=place or None,
+        description=_text(raw.get("longBusinessSummary")),
+        stats=CompanyStats(
+            pe_ratio=_num(raw.get("trailingPE")),
+            forward_pe=_num(raw.get("forwardPE")),
+            eps=_num(raw.get("trailingEps")),
+            # yfinance reports dividendYield already in percent (0.33 = 0.33%)
+            dividend_yield=_num(raw.get("dividendYield")),
+            beta=_num(raw.get("beta")) or _num(raw.get("beta3Year")),
+            avg_volume=_int(raw.get("averageVolume")),
+            shares_outstanding=_int(raw.get("sharesOutstanding")),
+            expense_ratio=_num(raw.get("netExpenseRatio")) if is_etf else None,
+            fund_assets=_num(raw.get("totalAssets")) if is_etf else None,
+        ),
+        source="yfinance",
+    )
+
+
+def news_from_yahoo(raw: list[dict[str, Any]]) -> list[NewsItem]:
+    """Parse both yfinance news shapes: newer {"content": {...}} and older flat items."""
+    items: list[NewsItem] = []
+    for entry in raw:
+        c = entry.get("content") or entry
+        try:
+            url = (
+                (c.get("canonicalUrl") or {}).get("url")
+                or (c.get("clickThroughUrl") or {}).get("url")
+                or c.get("link")
+            )
+            if c.get("pubDate"):
+                published = datetime.fromisoformat(str(c["pubDate"]).replace("Z", "+00:00"))
+            else:
+                published = datetime.fromtimestamp(int(c["providerPublishTime"]), UTC)
+            provider = c.get("provider")
+            source = provider.get("displayName") if isinstance(provider, dict) else None
+            items.append(
+                NewsItem(
+                    id=str(c.get("id") or entry.get("id") or c.get("uuid") or url),
+                    headline=str(c["title"]).strip(),
+                    source=source or c.get("publisher") or "Yahoo Finance",
+                    url=str(url),
+                    published_at=published,
+                    summary=_text(c.get("summary")),
+                )
+            )
+        except (KeyError, TypeError, ValueError):
+            continue  # skip a malformed item rather than failing the whole list
+    return [i for i in items if i.url.startswith("http")]
+
+
+def statement_from_frame(
+    frame: Any, statement: StatementKind, limit: int
+) -> tuple[list[Any], list[StatementRow]]:
+    """Map a yfinance statement DataFrame (rows = line items, columns = period ends)."""
+    if frame is None or frame.empty:
+        return [], []
+    columns = sorted(frame.columns, reverse=True)[:limit]
+    rows = []
+    for row in ROWS[statement]:
+        name = next((n for n in row.yahoo if n in frame.index), None)
+        values = [_num(frame.at[name, c]) if name else None for c in columns]
+        rows.append(
+            StatementRow(key=row.key, label=row.label, per_share=row.per_share, values=values)
+        )
+    return prune_empty([c.date() for c in columns], fill_derived(rows))
+
+
+STATEMENT_ATTRS: dict[tuple[str, str], str] = {
+    ("income", "annual"): "income_stmt",
+    ("income", "quarterly"): "quarterly_income_stmt",
+    ("balance", "annual"): "balance_sheet",
+    ("balance", "quarterly"): "quarterly_balance_sheet",
+    ("cashflow", "annual"): "cashflow",
+    ("cashflow", "quarterly"): "quarterly_cashflow",
+}
 
 
 class YFinanceProvider:
@@ -128,3 +243,45 @@ class YFinanceProvider:
         if not bars:
             raise ProviderError(f"yfinance returned no bars for {symbol}")
         return bars
+
+    # ---- Phase 2: profile, statements, news --------------------------------
+    def get_profile(self, info: SymbolInfo) -> CompanyProfile:
+        try:
+            raw = yf.Ticker(to_yahoo_symbol(info.symbol)).info
+        except Exception as exc:
+            raise ProviderError(f"yfinance info failed for {info.symbol}: {exc}") from exc
+        if not raw or not (raw.get("longName") or raw.get("shortName")):
+            raise ProviderError(f"yfinance returned no profile for {info.symbol}")
+        return profile_from_info(info, raw)
+
+    def get_financials(
+        self, info: SymbolInfo, statement: StatementKind, period: PeriodKind
+    ) -> FinancialStatement:
+        attr = STATEMENT_ATTRS[(statement, period)]
+        try:
+            frame = getattr(yf.Ticker(to_yahoo_symbol(info.symbol)), attr)
+        except Exception as exc:
+            raise ProviderError(f"yfinance {attr} failed for {info.symbol}: {exc}") from exc
+        limit = ANNUAL_PERIODS if period == "annual" else QUARTERLY_PERIODS
+        ends, rows = statement_from_frame(frame, statement, limit)
+        if not ends:
+            raise ProviderError(f"yfinance returned no {attr} for {info.symbol}")
+        return FinancialStatement(
+            symbol=info.symbol,
+            statement=statement,
+            period=period,
+            periods=make_periods(ends),
+            rows=rows,
+            source=self.name,
+        )
+
+    def get_news(self, symbol: str | None, limit: int) -> list[NewsItem]:
+        """Company news, or market news (via SPY) when symbol is None."""
+        try:
+            raw = yf.Ticker(to_yahoo_symbol(symbol or "SPY")).news or []
+        except Exception as exc:
+            raise ProviderError(f"yfinance news failed: {exc}") from exc
+        items = news_from_yahoo(raw)
+        if not items:
+            raise ProviderError("yfinance returned no news")
+        return sorted(items, key=lambda i: i.published_at, reverse=True)[:limit]

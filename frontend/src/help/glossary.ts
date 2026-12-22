@@ -117,6 +117,112 @@ export const GLOSSARY = {
     why: 'Crossovers of the MACD and signal lines are a common momentum signal, and the bars show momentum growing or fading.',
     watch: 'It is built from moving averages, so it lags too.',
   },
+  pe_ratio: {
+    title: 'P/E ratio',
+    what: 'Price-to-earnings: how many dollars investors pay for each dollar of the company’s yearly profit.',
+    how: 'Share price ÷ earnings per share over the last 12 months.',
+    why: 'A quick way to compare how expensive stocks are. A high P/E usually means investors expect fast growth.',
+    watch:
+      'Compare within an industry. Software and utilities normally trade at very different P/Es.',
+  },
+  forward_pe: {
+    title: 'Forward P/E',
+    what: 'P/E using analysts’ estimate of next year’s earnings instead of last year’s.',
+    why: 'A forward P/E well below the trailing P/E means earnings are expected to grow.',
+    watch: 'Estimates are guesses and are often revised.',
+  },
+  eps: {
+    title: 'Earnings per share (EPS)',
+    what: 'The company’s profit divided by its number of shares.',
+    how: 'Net income ÷ shares outstanding. “Diluted” EPS also counts options and convertibles that could become shares.',
+    why: 'Earnings growth per share is what tends to drive a stock price over the long run.',
+    watch: 'Buybacks raise EPS by shrinking the share count even when profit is flat.',
+  },
+  dividend_yield: {
+    title: 'Dividend yield',
+    what: 'Yearly dividends paid per share as a percent of the share price.',
+    how: 'Annual dividend per share ÷ share price × 100.',
+    why: 'Shows how much cash income a stock pays you while you hold it.',
+    watch: 'A very high yield can mean the price fell because a dividend cut is expected.',
+  },
+  beta: {
+    title: 'Beta',
+    what: 'How much a stock tends to move compared with the whole market.',
+    how: 'A beta of 1 moves with the market, 1.5 moves about 50% more, 0.5 about half as much.',
+    why: 'A quick read on risk: high-beta stocks swing harder in both directions.',
+    watch: 'It is based on past prices and can change.',
+  },
+  avg_volume: {
+    title: 'Average volume',
+    what: 'The typical number of shares traded per day, usually over the last three months.',
+    why: 'The baseline for judging whether today’s volume is unusual. Higher volume also means easier buying and selling.',
+  },
+  expense_ratio: {
+    title: 'Expense ratio',
+    what: 'The yearly fee an ETF charges, as a percent of the money you have invested.',
+    why: 'Fees come straight out of your return every year, so lower is better for similar funds.',
+  },
+  fund_assets: {
+    title: 'Fund assets',
+    what: 'The total market value of everything an ETF holds.',
+    why: 'Larger funds tend to trade more easily and are less likely to close.',
+  },
+  income_statement: {
+    title: 'Income statement',
+    what: 'Shows revenue, costs, and profit over a period, a quarter or a year.',
+    why: 'Answers “is this business growing, and is it profitable?”',
+  },
+  balance_sheet: {
+    title: 'Balance sheet',
+    what: 'A snapshot of what a company owns (assets) and owes (liabilities) on one date.',
+    how: 'Assets = liabilities + shareholders’ equity.',
+    why: 'Shows financial strength: how much cash there is and how much debt.',
+  },
+  cash_flow_statement: {
+    title: 'Cash flow statement',
+    what: 'Tracks the actual cash coming in and going out over a period.',
+    why: 'Profit includes accounting estimates. Cash flow shows whether the business really produces cash.',
+  },
+  revenue: {
+    title: 'Revenue',
+    what: 'Money from selling products and services before any costs. Also called sales or the “top line”.',
+    why: 'Revenue growth shows demand for what the company sells.',
+  },
+  gross_profit: {
+    title: 'Gross profit',
+    what: 'Revenue minus the direct cost of making what was sold.',
+    how: 'Gross margin = gross profit ÷ revenue.',
+    why: 'High gross margins leave more room to fund research, marketing, and profit.',
+  },
+  operating_income: {
+    title: 'Operating income',
+    what: 'Profit from the core business after operating costs like salaries, research, and marketing.',
+    why: 'Shows how profitable the business itself is, before interest and taxes.',
+  },
+  net_income: {
+    title: 'Net income',
+    what: 'Profit left after every cost, interest payment, and tax. The “bottom line”.',
+    why: 'It is the profit that belongs to shareholders and the basis for EPS and P/E.',
+    watch: 'One-off items like asset sales can make a single quarter look unusually good or bad.',
+  },
+  free_cash_flow: {
+    title: 'Free cash flow',
+    what: 'Cash from operations minus capital expenditures.',
+    how: 'Operating cash flow − capital expenditures.',
+    why: 'The cash a company can use for dividends, buybacks, paying down debt, or acquisitions.',
+  },
+  capex: {
+    title: 'Capital expenditures',
+    what: 'Cash spent on long-lived assets like factories, equipment, and data centers.',
+    why: 'Shows how much the company is reinvesting to grow. Shown as negative because cash leaves the company.',
+  },
+  shareholders_equity: {
+    title: 'Shareholders’ equity',
+    what: 'What would be left for shareholders if all assets were sold and all debts paid.',
+    how: 'Total assets − total liabilities.',
+    why: 'The basis for return on equity and price-to-book ratios.',
+    watch: 'Large buybacks can push equity low or even negative at very profitable companies.',
+  },
 } satisfies Record<string, GlossaryEntry>
 
 export type GlossaryTerm = keyof typeof GLOSSARY

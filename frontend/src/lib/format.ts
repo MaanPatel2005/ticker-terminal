@@ -13,6 +13,12 @@ const compact = new Intl.NumberFormat('en-US', {
   notation: 'compact',
   maximumFractionDigits: 2,
 })
+// Statement tables always show two decimals so columns line up: $233.60B, not $233.6B.
+const compactFixed = new Intl.NumberFormat('en-US', {
+  notation: 'compact',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
 
 export function formatPrice(value: number | null | undefined): string {
   return value == null ? '—' : usd.format(value)
@@ -31,6 +37,38 @@ export function formatPercent(value: number): string {
 export function formatCompact(value: number | null | undefined, { dollars = false } = {}): string {
   if (value == null) return '—'
   return (dollars ? '$' : '') + compact.format(value)
+}
+
+/** Plain number with fixed decimals and thousands separators, e.g. 38.09 or 167,000. */
+export function formatNumber(value: number | null | undefined, decimals = 2): string {
+  if (value == null) return '—'
+  return value.toLocaleString('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })
+}
+
+/** A value that is already a percent: 0.33 -> "0.33%". */
+export function formatPercentValue(value: number | null | undefined): string {
+  return value == null ? '—' : `${value.toFixed(2)}%`
+}
+
+/** Statement figures: $114.48B, −$9.04B, or $1.65 for per-share rows. */
+export function formatStatementValue(value: number | null, perShare: boolean): string {
+  if (value == null) return '—'
+  const sign = value < 0 ? MINUS : ''
+  if (perShare) return sign + usd.format(Math.abs(value))
+  return sign + '$' + compactFixed.format(Math.abs(value))
+}
+
+/** "12m ago", "3h ago", then a date like "Jun 12". */
+export function formatRelative(date: Date, now: Date = new Date()): string {
+  const minutes = Math.round((now.getTime() - date.getTime()) / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  return partsInET(date, { month: 'short', day: 'numeric' })
 }
 
 /** Tailwind text class for a change: green up, red down, muted flat. */

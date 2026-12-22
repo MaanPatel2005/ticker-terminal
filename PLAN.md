@@ -7,7 +7,7 @@
 |---|---|
 | **Owner / PM** | You |
 | **Developer** | Claude |
-| **Status** | Phase 1 complete — Phase 2 next |
+| **Status** | Phase 2 complete — Phase 3 next |
 | **Last updated** | 2026-12-21 |
 
 ---
@@ -57,6 +57,9 @@
 | D22 | Visual direction | Set with the `unslop` design skill (see §6.12) | Avoid a generic, AI-template look |
 | D23 | Symbol universe in Phase 1 | Only symbols in `backend/data/symbols.csv` (S&P 500 + 38 ETFs); others return 404 without an API call | Protects free rate limits; clear errors |
 | D24 | History provider | yfinance only (Finnhub candles are a paid feature); Finnhub is the quote fallback when a key is set | Free tiers |
+| D25 | Phase 2 sources | Profiles: yfinance → Finnhub. Statements: SEC EDGAR (when `SEC_USER_AGENT` is set) → yfinance. News: Finnhub (when key is set) → yfinance | Works with zero setup; better sources switch on when configured |
+| D26 | Stock page layout | One scrolling page (chart, About, Financials, News) instead of tabs | Easier to read; matches the approved design direction |
+| D27 | Statement periods | Show the 5 latest fiscal years or 8 latest quarters; derive missing quarters (incl. Q4) from SEC year-to-date totals; hide empty rows/periods | 10-Qs report cash flow year-to-date and Q4 is never filed on its own |
 
 ---
 
@@ -192,7 +195,7 @@ ticker-terminal/
 
 ### 6.1 Ticker search & Security page
 - Search box (top bar, always visible) with autocomplete over S&P 500 plus common ETFs.
-- Security page tabs: **Overview · Chart · Financials · News**.
+- Security page sections (one scrolling page): **Chart · About · Financials · News**, with key stats in the right rail.
 - Header: symbol, name, last price, change, % change, "as of" time, Delayed badge.
 
 ### 6.2 Charts

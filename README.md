@@ -17,8 +17,8 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 |---|---|---|
 | 0 | Foundation, tooling, CI | ✅ Done |
 | 1 | Search, quotes & charts | ✅ Done |
-| 2 | Company pages & news | ⏳ Next |
-| 3 | Market overview & economic data | |
+| 2 | Company pages & news | ✅ Done |
+| 3 | Market overview & economic data | ⏳ Next |
 | 4 | Paper trading & watchlists | |
 | 5 | Screener | |
 | 6 | Alerts | |
@@ -38,7 +38,12 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 - **Ticker search** over the S&P 500 and common ETFs (press `/` to focus it)
 - **Stock pages** with price, change, key stats, and a chart: line or candles, 8 ranges from 1D to
   all time, and SMA, EMA, Bollinger Bands, RSI, and MACD
-- **Home market snapshot:** S&P 500 chart, the 11 sectors ranked by today's move, popular tickers
+- **Company details:** About (sector, industry, employees, headquarters), valuation stats (P/E,
+  forward P/E, EPS, dividend yield, beta), and ETF facts (expense ratio, fund assets)
+- **Financial statements:** income statement, balance sheet, and cash flow, annual or quarterly
+- **News** for each stock and for the market
+- **Home market snapshot:** S&P 500 chart, the 11 sectors ranked by today's move, market news,
+  popular tickers
 - **"?" help** next to every financial term: what it is, how it's calculated, why it matters
 - Light and dark themes
 - Backend caching with "serve stale data if the provider is down", plus an optional Finnhub fallback
@@ -54,7 +59,7 @@ cd backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env            # optional: add a free Finnhub key as a backup quote source
+cp .env.example .env            # optional: Finnhub key (news) and SEC contact string (filings)
 uvicorn app.main:app --reload
 ```
 
@@ -96,6 +101,8 @@ PLAN.md     Requirements, decisions, and roadmap
 
 - Charts: [TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/) (Apache 2.0)
 - Market data: Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance), personal use only
+- Financial statements: [SEC EDGAR](https://www.sec.gov/edgar) XBRL company facts (optional)
+- News: [Finnhub](https://finnhub.io) (optional) and Yahoo Finance
 - Design pass guided by [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky
 
 ## License
