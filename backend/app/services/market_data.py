@@ -9,7 +9,7 @@ Responsibilities:
 import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pandas as pd
 
@@ -17,7 +17,7 @@ from app.core.cache import TTLCache
 from app.providers.base import MarketDataProvider, ProviderError
 from app.schemas.market import Bar, History, Point, Quote
 from app.services import indicators
-from app.services.ranges import RANGES, visible_start
+from app.services.ranges import RANGES, fetch_start, session_cutoff, visible_start
 from app.services.symbols import SymbolDirectory
 
 logger = logging.getLogger(__name__)
@@ -89,13 +89,13 @@ class MarketDataService:
     def history(self, symbol: str, range_: str, indicator_names: list[str]) -> History:
         sym, _ = self._resolve(symbol)
         spec = RANGES[range_]
-        start = visible_start(spec, self._clock())
-        fetch_start = start - timedelta(days=spec.warmup_days) if start else None
+        now = self._clock()
+        start_at = fetch_start(spec, now)
 
         def fetch() -> tuple[list[Bar], str]:
             return self._first_success(
                 lambda p: (
-                    p.get_history(sym, spec.interval, period=spec.period, start=fetch_start),
+                    p.get_history(sym, spec.interval, period=spec.period, start=start_at),
                     p.name,
                 )
             )
@@ -115,8 +115,11 @@ class MarketDataService:
                 ]
 
         # Drop warm-up bars (and indicator points) before the visible range.
-        if start is not None:
-            cutoff = int(start.timestamp())
+        start = visible_start(spec, now)
+        cutoff: int | None = int(start.timestamp()) if start else None
+        if spec.sessions:
+            cutoff = session_cutoff([b.time for b in bars], spec.sessions)
+        if cutoff is not None:
             bars = [b for b in bars if b.time >= cutoff]
             series = {k: [p for p in pts if p.time >= cutoff] for k, pts in series.items()}
 

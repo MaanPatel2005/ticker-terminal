@@ -22,6 +22,8 @@ import { Stamp } from './Stamp'
 interface IndicatorOption {
   key: string
   label: string
+  /** The API series that shows this indicator has data. */
+  series: string
   /** CSS variable of the legend dot, matching the chart line. */
   color: string
 }
@@ -30,21 +32,32 @@ const INDICATOR_GROUPS: { term: GlossaryTerm; options: IndicatorOption[] }[] = [
   {
     term: 'sma',
     options: [
-      { key: 'sma20', label: 'SMA 20', color: OVERLAY_STYLE.sma20.color },
-      { key: 'sma50', label: 'SMA 50', color: OVERLAY_STYLE.sma50.color },
-      { key: 'sma200', label: 'SMA 200', color: OVERLAY_STYLE.sma200.color },
+      { key: 'sma20', series: 'sma20', label: 'SMA 20', color: OVERLAY_STYLE.sma20.color },
+      { key: 'sma50', series: 'sma50', label: 'SMA 50', color: OVERLAY_STYLE.sma50.color },
+      { key: 'sma200', series: 'sma200', label: 'SMA 200', color: OVERLAY_STYLE.sma200.color },
     ],
   },
-  { term: 'ema', options: [{ key: 'ema20', label: 'EMA 20', color: OVERLAY_STYLE.ema20.color }] },
+  {
+    term: 'ema',
+    options: [{ key: 'ema20', series: 'ema20', label: 'EMA 20', color: OVERLAY_STYLE.ema20.color }],
+  },
   {
     term: 'bollinger',
-    options: [{ key: 'bbands', label: 'Bollinger', color: OVERLAY_STYLE.bb_middle.color }],
+    options: [
+      {
+        key: 'bbands',
+        series: 'bb_middle',
+        label: 'Bollinger',
+        color: OVERLAY_STYLE.bb_middle.color,
+      },
+    ],
   },
-  { term: 'rsi', options: [{ key: 'rsi', label: 'RSI', color: '--accent' }] },
-  { term: 'macd', options: [{ key: 'macd', label: 'MACD', color: '--accent' }] },
+  { term: 'rsi', options: [{ key: 'rsi', series: 'rsi', label: 'RSI', color: '--accent' }] },
+  { term: 'macd', options: [{ key: 'macd', series: 'macd', label: 'MACD', color: '--accent' }] },
 ]
 
 const EMPTY: Record<string, never> = {}
+const ALL_OPTIONS = INDICATOR_GROUPS.flatMap((g) => g.options)
 
 interface Props {
   symbol: string
@@ -76,6 +89,13 @@ export function QuotePanel({ symbol, heading, showControls = false }: Props) {
   const q = quote.data
   const price = hover?.value ?? q.price
   const { change, percent } = rangeChange(q, history.data, range, price)
+
+  // Selected indicators that came back empty: the range has too few bars for them.
+  const missing = history.data
+    ? ALL_OPTIONS.filter(
+        (o) => selected.includes(o.key) && !history.data.indicators[o.series]?.length,
+      ).map((o) => o.label)
+    : []
 
   function toggle(key: string) {
     setSelected((s) => (s.includes(key) ? s.filter((k) => k !== key) : [...s, key]))
@@ -113,7 +133,11 @@ export function QuotePanel({ symbol, heading, showControls = false }: Props) {
           />
         ) : (
           <div className="grid h-80 place-items-center text-sm text-muted">
-            {history.isError ? 'Chart data is unavailable right now' : 'Loading chart'}
+            {history.isError
+              ? 'Chart data is unavailable right now'
+              : history.isSuccess
+                ? 'No trades in this range yet'
+                : 'Loading chart'}
           </div>
         )}
       </div>
@@ -131,7 +155,7 @@ export function QuotePanel({ symbol, heading, showControls = false }: Props) {
                 { value: 'candle', label: 'Candles' },
               ]}
             />
-            <HelpTip term={mode === 'line' ? 'line_chart' : 'candlestick'} align="right" />
+            <HelpTip term={mode === 'line' ? 'line_chart' : 'candlestick'} />
           </div>
         )}
       </div>
@@ -172,6 +196,12 @@ export function QuotePanel({ symbol, heading, showControls = false }: Props) {
               <HelpTip term={group.term} />
             </span>
           ))}
+          {missing.length > 0 && (
+            <p role="note" className="basis-full text-sm text-muted">
+              {missing.join(', ')} {missing.length === 1 ? 'needs' : 'need'} more bars than this
+              range has. Try a longer range
+            </p>
+          )}
         </div>
       )}
     </section>

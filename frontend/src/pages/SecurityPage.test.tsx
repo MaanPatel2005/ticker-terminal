@@ -63,6 +63,36 @@ describe('SecurityPage', () => {
     expect(charts.length).toBeGreaterThan(0)
   })
 
+  it('says when an indicator needs a longer range', async () => {
+    // The fake API returns no indicator points, like SMA 200 on a short range.
+    renderAt('AAPL')
+    await screen.findByTestId('price-chart')
+
+    await userEvent.click(screen.getByRole('button', { name: 'SMA 200' }))
+
+    expect(await screen.findByRole('note')).toHaveTextContent(
+      'SMA 200 needs more bars than this range has',
+    )
+  })
+
+  it('stops loading when a range has no trades', async () => {
+    server.use(
+      http.get('/api/history/:symbol', () =>
+        HttpResponse.json({
+          symbol: 'AAPL',
+          range: 'YTD',
+          interval: '1d',
+          bars: [],
+          indicators: {},
+          source: 'yfinance',
+          stale: false,
+        }),
+      ),
+    )
+    renderAt('AAPL')
+    expect(await screen.findByText('No trades in this range yet')).toBeInTheDocument()
+  })
+
   it('explains unknown symbols', async () => {
     renderAt('ZZZZ')
     expect(await screen.findByRole('heading', { name: 'No match for ZZZZ' })).toBeInTheDocument()

@@ -76,7 +76,7 @@ function Stat({ label, term, value }: { label: string; term: GlossaryTerm; value
   return (
     <div className="flex h-11 items-center justify-between gap-4">
       <dt className="flex items-center gap-1 text-sm text-secondary">
-        {label} <HelpTip term={term} align="right" />
+        {label} <HelpTip term={term} />
       </dt>
       <dd className="num text-right text-sm">{value}</dd>
     </div>

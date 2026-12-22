@@ -46,7 +46,8 @@ def test_to_yahoo_symbol() -> None:
 def test_yfinance_quote(fake_yf: type[FakeTicker]) -> None:
     fake_yf.fast_info = {
         "lastPrice": 110.0,
-        "previousClose": 100.0,
+        "regularMarketPreviousClose": 100.0,
+        "previousClose": 104.0,  # includes after-hours trades; must not be used
         "open": 101.0,
         "dayHigh": 111.0,
         "dayLow": 99.0,
@@ -64,6 +65,13 @@ def test_yfinance_quote(fake_yf: type[FakeTicker]) -> None:
     assert quote.change_percent == pytest.approx(10)
     assert quote.volume == 5000
     assert quote.market_cap is None  # NaN becomes None
+
+
+def test_yfinance_previous_close_falls_back_when_regular_close_missing(
+    fake_yf: type[FakeTicker],
+) -> None:
+    fake_yf.fast_info = {"lastPrice": 110.0, "previousClose": 100.0}
+    assert YFinanceProvider().get_quote("AAPL").previous_close == 100
 
 
 def test_yfinance_quote_falls_back_to_now_without_trade_time(fake_yf: type[FakeTicker]) -> None:
@@ -104,15 +112,26 @@ def test_yfinance_history_converts_frame_to_bars(fake_yf: type[FakeTicker]) -> N
     bars = YFinanceProvider().get_history("AAPL", "5m", period="1d")
 
     assert fake_yf.last_kwargs["period"] == "1d"
+    assert fake_yf.last_kwargs["raise_errors"] is True
     assert len(bars) == 2  # the NaN row is dropped
     assert bars[0].time == int(index[0].timestamp())
     assert bars[1].close == 3.2
 
 
 def test_yfinance_history_with_start(fake_yf: type[FakeTicker]) -> None:
-    fake_yf.frame = pd.DataFrame()
+    fake_yf.frame = pd.DataFrame(
+        {"Open": [1.0], "High": [1.0], "Low": [1.0], "Close": [1.0], "Volume": [1]},
+        index=pd.DatetimeIndex(["2026-01-02"], tz="America/New_York"),
+    )
     YFinanceProvider().get_history("AAPL", "1d", start=datetime(2026, 1, 2, tzinfo=UTC))
     assert fake_yf.last_kwargs["start"] == "2026-01-02"
+
+
+def test_yfinance_empty_history_is_an_error(fake_yf: type[FakeTicker]) -> None:
+    # Regression: an empty "success" used to overwrite the last good cached chart.
+    fake_yf.frame = pd.DataFrame()
+    with pytest.raises(ProviderError, match="no bars"):
+        YFinanceProvider().get_history("AAPL", "1d", period="5d")
 
 
 def test_yfinance_history_requires_period_or_start(fake_yf: type[FakeTicker]) -> None:

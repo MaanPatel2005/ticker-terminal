@@ -1,20 +1,27 @@
 import { CircleHelp } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { GLOSSARY, type GlossaryEntry, type GlossaryTerm } from '../help/glossary'
-
-interface Props {
-  term: GlossaryTerm
-  /** Open the popover toward the left edge (for items near the right of the screen). */
-  align?: 'left' | 'right'
-}
+import { placePopover, type Position } from '../lib/popover'
 
 /** A small "?" button that explains a financial term in a popover. */
-export function HelpTip({ term, align = 'left' }: Props) {
+export function HelpTip({ term }: { term: GlossaryTerm }) {
   const entry: GlossaryEntry = GLOSSARY[term]
   const [open, setOpen] = useState(false)
+  const [position, setPosition] = useState<Position | null>(null)
   const rootRef = useRef<HTMLSpanElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
   const id = useId()
+
+  const reposition = useCallback(() => {
+    if (buttonRef.current) {
+      setPosition(placePopover(buttonRef.current.getBoundingClientRect(), window.innerWidth))
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (open) reposition()
+  }, [open, reposition])
 
   useEffect(() => {
     if (!open) return
@@ -24,15 +31,20 @@ export function HelpTip({ term, align = 'left' }: Props) {
     }
     document.addEventListener('keydown', onKey)
     document.addEventListener('mousedown', onClick)
+    window.addEventListener('resize', reposition)
+    window.addEventListener('scroll', reposition, true)
     return () => {
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('mousedown', onClick)
+      window.removeEventListener('resize', reposition)
+      window.removeEventListener('scroll', reposition, true)
     }
-  }, [open])
+  }, [open, reposition])
 
   return (
     <span ref={rootRef} className="relative inline-flex align-middle">
       <button
+        ref={buttonRef}
         type="button"
         aria-label={`What is ${entry.title}?`}
         aria-expanded={open}
@@ -42,14 +54,13 @@ export function HelpTip({ term, align = 'left' }: Props) {
       >
         <CircleHelp size={14} strokeWidth={1.5} aria-hidden />
       </button>
-      {open && (
+      {open && position && (
         <div
           id={id}
           role="dialog"
           aria-label={entry.title}
-          className={`rise-in absolute top-7 z-30 w-80 rounded-xl border border-hairline bg-card p-4 text-left shadow-float ${
-            align === 'right' ? 'right-0' : 'left-0'
-          }`}
+          style={{ top: position.top, left: position.left, width: position.width }}
+          className="rise-in fixed z-30 rounded-xl border border-hairline bg-card p-4 text-left shadow-float"
         >
           <p className="text-[15px] font-medium text-text">{entry.title}</p>
           <p className="mt-2 text-sm text-secondary">{entry.what}</p>
