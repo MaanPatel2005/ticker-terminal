@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Link } from 'react-router'
 
 import { formatPercent, formatPrice, trendClass } from '../lib/format'
+import { useLiveSymbols } from '../hooks/live'
 import { useQuotes } from '../hooks/market'
 import {
   useAddToWatchlist,
@@ -32,6 +33,7 @@ export function WatchlistsPage() {
   const all = lists.data ?? []
   const current = all.find((w) => w.id === selectedId) ?? all[0]
   const quotes = useQuotes(current?.symbols ?? [])
+  useLiveSymbols(current?.symbols ?? [])
 
   return (
     <div className="max-w-4xl">

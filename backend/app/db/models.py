@@ -210,3 +210,20 @@ class Notification(Base):
     message: Mapped[str] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     read_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+
+
+class JobStatus(Base):
+    """Shared state of a long-running job (the screener build), one row per job.
+
+    Lives in the database so every process sees the same status: the worker
+    runs scheduled builds, the API serves the page and its Refresh button. A
+    build must claim the row first, so two processes never build at once.
+    """
+
+    __tablename__ = "job_status"
+
+    name: Mapped[str] = mapped_column(String(40), primary_key=True)
+    running: Mapped[bool] = mapped_column(Boolean, default=False)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+    last_error: Mapped[str | None] = mapped_column(String(300), default=None)

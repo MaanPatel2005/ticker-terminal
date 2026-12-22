@@ -54,7 +54,9 @@ def test_day_move_fires_on_drops_too(h: Harness) -> None:
     original = h.env.provider.get_quote
 
     def falling(symbol: str):  # type: ignore[no-untyped-def]
-        return original(symbol).model_copy(update={"change_percent": -3.2})
+        return original(symbol).model_copy(
+            update={"price": 96.8, "previous_close": 100.0, "change_percent": -3.2}
+        )
 
     h.env.provider.get_quote = falling  # type: ignore[method-assign]
     h.add("day_move", "3")
@@ -161,13 +163,16 @@ def test_check_with_nothing_to_do(h: Harness) -> None:
 
 
 # ---------------------------------------------------------------- review of PR #11
-@pytest.mark.parametrize("move", [0.9999505, -0.9999505])
-def test_moves_just_below_the_threshold_do_not_fire(h: Harness, move: float) -> None:
+@pytest.mark.parametrize(("close", "price"), [(202.01, 204.03), (204.03, 202.01)])
+def test_moves_just_below_the_threshold_do_not_fire(h: Harness, close: float, price: float) -> None:
     # Regression: 0.99995% was rounded to 1.0000% before comparing with a 1% alert.
     original = h.env.provider.get_quote
 
     def almost(symbol: str):  # type: ignore[no-untyped-def]
-        return original(symbol).model_copy(update={"change_percent": move})
+        move = (price - close) / close * 100
+        return original(symbol).model_copy(
+            update={"price": price, "previous_close": close, "change_percent": move}
+        )
 
     h.env.provider.get_quote = almost  # type: ignore[method-assign]
     h.add("day_move", "1")
@@ -220,3 +225,35 @@ def test_an_alert_edited_during_a_check_does_not_fire_on_its_old_threshold(
 
     monkeypatch.setattr(h.env.market, "quotes", raise_threshold)
     assert h.service.check(h.db) == 0
+
+
+# ---------------------------------------------------------------- review of PR #12
+@pytest.mark.parametrize(("close", "price"), [(62.00, 62.62), (62.00, 61.38)])
+def test_an_exact_threshold_move_fires(h: Harness, close: float, price: float) -> None:
+    # Regression: the float percentage for $62.00 -> $62.62 is 0.9999999999999959%.
+    original = h.env.provider.get_quote
+
+    def exact(symbol: str):  # type: ignore[no-untyped-def]
+        return original(symbol).model_copy(
+            update={
+                "price": price,
+                "previous_close": close,
+                "change_percent": (price - close) / close * 100,
+            }
+        )
+
+    h.env.provider.get_quote = exact  # type: ignore[method-assign]
+    h.add("day_move", "1")
+    assert h.service.check(h.db) == 1
+    assert h.service.list(h.db)[0].trigger_value in (D("1.0000"), D("-1.0000"))
+
+
+def test_day_move_falls_back_to_the_provider_percentage(h: Harness) -> None:
+    original = h.env.provider.get_quote
+
+    def no_close(symbol: str):  # type: ignore[no-untyped-def]
+        return original(symbol).model_copy(update={"previous_close": None, "change_percent": 2.5})
+
+    h.env.provider.get_quote = no_close  # type: ignore[method-assign]
+    h.add("day_move", "2")
+    assert h.service.check(h.db) == 1

@@ -35,3 +35,20 @@ describe('parseDecimal', () => {
     expect(parseDecimal('1.2.3').error).toMatch(/single decimal point/)
   })
 })
+
+describe('parseDecimal thousands commas (review of #12)', () => {
+  it('rejects a thousands-shaped comma instead of reading 1,000 as 1', () => {
+    expect(parseDecimal('1,000')).toEqual({
+      value: null,
+      error: 'Ambiguous: type 1000 for that whole number, or use a point for decimals',
+    })
+    expect(parseDecimal('12,500').error).toMatch(/Ambiguous: type 12500/)
+  })
+
+  it('still accepts unambiguous decimal commas', () => {
+    expect(parseDecimal('0,5').value).toBe('0.5')
+    expect(parseDecimal('1,25').value).toBe('1.25')
+    expect(parseDecimal('0,125').value).toBe('0.125')
+    expect(parseDecimal('1000').value).toBe('1000')
+  })
+})

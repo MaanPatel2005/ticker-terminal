@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import { ApiError } from '../api/client'
+import { useLiveSymbols } from '../hooks/live'
 import { useHistory, useQuote } from '../hooks/market'
 import type { GlossaryTerm } from '../help/glossary'
 import {
@@ -74,6 +75,7 @@ export function QuotePanel({ symbol, heading, showControls = false }: Props) {
   const [hover, setHover] = useState<ChartHover | null>(null)
 
   const quote = useQuote(symbol)
+  useLiveSymbols([symbol])
   const history = useHistory(symbol, range, selected)
   const intraday = INTRADAY_RANGES.has(range)
 

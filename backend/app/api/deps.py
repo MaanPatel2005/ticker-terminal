@@ -10,8 +10,10 @@ Tests replace these with fakes via app.dependency_overrides.
 from functools import lru_cache
 from pathlib import Path
 
+from app.api.live import LiveHub
 from app.core.cache import make_cache
 from app.core.config import get_settings
+from app.core.events import get_event_bus
 from app.core.locks import ProcessLock
 from app.db.session import get_engine, get_session_factory
 from app.providers.base import (
@@ -21,6 +23,7 @@ from app.providers.base import (
     NewsProvider,
     ProfileProvider,
 )
+from app.providers.fake_provider import FakeDataProvider, FakeEconProvider
 from app.providers.finnhub_provider import FinnhubProvider
 from app.providers.fred_provider import FredApiProvider, FredCsvProvider
 from app.providers.sec_edgar_provider import SecEdgarProvider
@@ -46,12 +49,22 @@ def get_symbol_directory() -> SymbolDirectory:
 
 
 @lru_cache
-def _yfinance() -> YFinanceProvider:
+def _fake() -> bool:
+    return get_settings().data_provider == "fake"
+
+
+@lru_cache
+def _yfinance() -> YFinanceProvider | FakeDataProvider:
+    """The primary data source; replaced by made-up data when DATA_PROVIDER=fake."""
+    if _fake():
+        return FakeDataProvider()
     return YFinanceProvider()
 
 
 @lru_cache
 def _finnhub() -> FinnhubProvider | None:
+    if _fake():
+        return None
     key = get_settings().finnhub_api_key
     return FinnhubProvider(key) if key else None
 
@@ -70,7 +83,7 @@ def get_company_service() -> CompanyService:
     financials: list[FinancialsProvider] = []
     if finnhub := _finnhub():
         profiles.append(finnhub)
-    if agent := get_settings().sec_user_agent:
+    if (agent := get_settings().sec_user_agent) and not _fake():
         financials.append(SecEdgarProvider(agent))
     financials.append(_yfinance())
     # Statements and profiles are larger, so they get their own small cache.
@@ -97,6 +110,8 @@ def get_market_overview_service() -> MarketOverviewService:
 
 @lru_cache
 def get_econ_service() -> EconService:
+    if _fake():
+        return EconService([FakeEconProvider()], make_cache("econ", max_entries=128))
     providers: list[EconProvider] = []
     if key := get_settings().fred_api_key:
         providers.append(FredApiProvider(key))
@@ -107,7 +122,9 @@ def get_econ_service() -> EconService:
 @lru_cache
 def get_trading_service() -> TradingService:
     # On Postgres the trading lock is shared by the API and worker processes.
-    return TradingService(get_market_data_service(), lock=ProcessLock(get_engine()))
+    return TradingService(
+        get_market_data_service(), lock=ProcessLock(get_engine()), events=get_event_bus()
+    )
 
 
 @lru_cache
@@ -127,4 +144,9 @@ def get_screener_service() -> ScreenerService:
 
 @lru_cache
 def get_alert_service() -> AlertService:
-    return AlertService(get_market_data_service())
+    return AlertService(get_market_data_service(), events=get_event_bus())
+
+
+@lru_cache
+def get_live_hub() -> LiveHub:
+    return LiveHub(get_market_data_service(), get_symbol_directory(), get_event_bus())

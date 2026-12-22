@@ -7,12 +7,14 @@ Interactive docs:  http://localhost:8000/docs
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app.api.deps import (
     get_alert_service,
+    get_live_hub,
     get_performance_service,
     get_screener_service,
     get_trading_service,
@@ -20,6 +22,7 @@ from app.api.deps import (
 from app.api.routers import alerts, company, health, market, overview, screener, trading
 from app.core.config import get_settings
 from app.core.logging import configure_logging
+from app.core.metrics import LIVE_CLIENTS, RequestMetricsMiddleware
 from app.db.session import get_session_factory, run_migrations, seed
 from app.jobs.scheduler import start_scheduler
 from app.providers.base import ProviderError
@@ -51,6 +54,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     run_migrations(settings.database_url)
     with get_session_factory()() as db:
         seed(db)
+    hub = get_live_hub()
+    await hub.start()
+    LIVE_CLIENTS.set_function(lambda: hub.client_count)
     scheduler = (
         start_scheduler(
             get_session_factory(),
@@ -63,6 +69,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         else None
     )
     yield
+    await hub.stop()
     if scheduler:
         scheduler.shutdown(wait=False)
 
@@ -76,7 +83,7 @@ async def _provider_error(_: Request, exc: Exception) -> JSONResponse:
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, settings.log_format)
 
     app = FastAPI(title=settings.app_name, version=settings.version, lifespan=lifespan)
     app.add_middleware(
@@ -84,7 +91,10 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Request-ID"],
     )
+    # Added last, so it runs first and times everything, including CORS.
+    app.add_middleware(RequestMetricsMiddleware)
     app.add_exception_handler(SymbolNotFound, _symbol_not_found)
     app.add_exception_handler(NotApplicable, _not_applicable)
     app.add_exception_handler(ProviderError, _provider_error)
@@ -97,6 +107,17 @@ def create_app() -> FastAPI:
     app.include_router(trading.router, prefix="/api")
     app.include_router(screener.router, prefix="/api")
     app.include_router(alerts.router, prefix="/api")
+
+    @app.get("/api/metrics", include_in_schema=False)
+    def metrics() -> Response:
+        """Request counts and timings, provider errors and live clients (Prometheus format)."""
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+    @app.websocket("/api/ws")
+    async def live_updates(websocket: WebSocket) -> None:
+        """Live quotes and notifications. See app/api/live.py for the protocol."""
+        await get_live_hub().serve(websocket)
+
     return app
 
 

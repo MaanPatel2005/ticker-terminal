@@ -22,7 +22,7 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 | 4 | Paper trading & watchlists | ✅ Done |
 | 5 | Screener | ✅ Done |
 | 6 | Alerts | ✅ Done |
-| 7 | Scaling, Docker & hardening | 🚧 7a done (Docker, Postgres, worker, Redis); 7b next |
+| 7 | Scaling, Docker & hardening | ✅ Done |
 | 8 | Forecasting | |
 
 ## Tech stack
@@ -67,6 +67,10 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 - **"?" help** next to every financial term: what it is, how it's calculated, why it matters
 - Light and dark themes
 - Backend caching with "serve stale data if the provider is down", plus an optional Finnhub fallback
+- **Live updates:** prices on screen, new alerts and account changes arrive over a WebSocket
+  instead of waiting for the next refresh
+- **Logs and metrics:** each request is logged once with an id and its duration (JSON in Docker),
+  and Prometheus metrics are served at `/api/metrics`
 
 ## Run with Docker (everything at once)
 
@@ -84,7 +88,7 @@ Then open http://localhost:8080. This starts five containers:
 | `backend` | FastAPI (API docs at http://localhost:8000/docs); applies database migrations on startup |
 | `worker` | Runs the scheduled jobs: order matching, alerts, equity snapshots, screener rebuilds |
 | `postgres` | The database (data kept in a Docker volume) |
-| `redis` | A cache shared by the backend and the worker |
+| `redis` | A cache shared by the backend and the worker, and the channel that carries live events from the worker to the browser |
 
 Optional API keys are read from `backend/.env` if it exists. Stop with `docker compose down`
 (add `-v` to also delete the database volume and start fresh).
@@ -131,7 +135,14 @@ ruff check . && ruff format --check . && mypy && pytest --cov=app
 
 # frontend/
 npm run lint && npm run format:check && npm run typecheck && npm test && npm run build
+
+# frontend/ end-to-end tests in a real browser (first time: npx playwright install chromium)
+npm run e2e
 ```
+
+The end-to-end tests start their own backend with `DATA_PROVIDER=fake` (made-up prices, no
+network) and a throwaway database, so they never touch your account. You can run the app on
+fake data yourself the same way: `DATA_PROVIDER=fake uvicorn app.main:app`.
 
 ## Project layout
 

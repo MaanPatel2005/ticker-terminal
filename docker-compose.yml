@@ -9,6 +9,7 @@ x-backend-env: &backend-env
   DATABASE_URL: postgresql+psycopg://ticker:ticker@postgres:5432/ticker
   REDIS_URL: redis://redis:6379/0
   LOG_LEVEL: INFO
+  LOG_FORMAT: json
 
 services:
   postgres:

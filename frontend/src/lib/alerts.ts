@@ -42,6 +42,16 @@ export function parseDecimal(text: string): { value: string | null; error: strin
   if (separators.length > 1) {
     return { value: null, error: 'Use a single decimal point, for example 0.5' }
   }
+  // "1,000" or "12,500" could be a thousands separator or a decimal comma.
+  // Guessing either way could store a very different alert, so ask instead.
+  // A leading zero ("0,125") can only be a decimal, so that is accepted.
+  if (/^[1-9]\d{0,2},\d{3}$/.test(trimmed)) {
+    const whole = trimmed.replace(',', '')
+    return {
+      value: null,
+      error: 'Ambiguous: type ' + whole + ' for that whole number, or use a point for decimals',
+    }
+  }
   const normalized = trimmed.replace(',', '.')
   if (!/^\d*\.?\d+$|^\d+\.$/.test(normalized)) {
     return { value: null, error: 'Enter a number, for example 0.5' }

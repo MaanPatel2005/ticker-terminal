@@ -56,6 +56,9 @@ def run_migrations(url: str) -> None:
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     config.set_main_option("sqlalchemy.url", url)
+    # The app has already set up logging (text or JSON). Without this, alembic.ini's
+    # logging section would replace those handlers for the rest of the process.
+    config.attributes["skip_logging"] = True
     command.upgrade(config, "head")
 
 
