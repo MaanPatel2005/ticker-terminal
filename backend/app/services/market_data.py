@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime
 
 import pandas as pd
 
-from app.core.cache import TTLCache
+from app.core.cache import Cache, TTLCache
 from app.providers.base import MarketDataProvider, ProviderError
 from app.schemas.market import Bar, History, Point, Quote
 from app.services import indicators
@@ -35,7 +35,7 @@ class MarketDataService:
         self,
         providers: list[MarketDataProvider],
         symbols: SymbolDirectory,
-        cache: TTLCache | None = None,
+        cache: Cache | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         if not providers:

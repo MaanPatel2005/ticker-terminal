@@ -7,9 +7,16 @@ interface Store {
   alerts: Alert[]
   notifications: AppNotification[]
   lastCreate: Record<string, unknown> | null
+  /** How many times GET /api/notifications has been answered. */
+  notificationFetches: number
 }
 
-const fresh = (): Store => ({ alerts: [], notifications: [], lastCreate: null })
+const fresh = (): Store => ({
+  alerts: [],
+  notifications: [],
+  lastCreate: null,
+  notificationFetches: 0,
+})
 
 export let alertsStore = fresh()
 export const resetAlertsStore = () => {
@@ -70,12 +77,13 @@ export const alertsHandlers = [
     alertsStore.alerts = alertsStore.alerts.filter((a) => a.id !== Number(params.id))
     return new HttpResponse(null, { status: 204 })
   }),
-  http.get('/api/notifications', () =>
-    HttpResponse.json({
+  http.get('/api/notifications', () => {
+    alertsStore.notificationFetches += 1
+    return HttpResponse.json({
       unread: alertsStore.notifications.filter((n) => !n.read_at).length,
       items: alertsStore.notifications,
-    }),
-  ),
+    })
+  }),
   http.post('/api/notifications/read-all', () => {
     let marked = 0
     for (const n of alertsStore.notifications) {

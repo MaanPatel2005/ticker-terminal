@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from app.core.cache import TTLCache
+from app.core.cache import Cache, TTLCache
 from app.providers.base import NewsProvider, ProviderError
 from app.schemas.company import NewsItem
 from app.services.fallback import first_success
@@ -18,7 +18,7 @@ class NewsService:
         self,
         providers: Sequence[NewsProvider],
         symbols: SymbolDirectory,
-        cache: TTLCache | None = None,
+        cache: Cache | None = None,
     ) -> None:
         self._providers = providers
         self._symbols = symbols

@@ -4,11 +4,12 @@ Why: free APIs have strict rate limits. Caching means repeated page loads don't
 re-hit the provider, and if a provider goes down we can still show the last
 known data (flagged as stale) instead of an error page.
 
-This lives in one process's memory. In Phase 7 it is replaced by Redis so
-several processes can share it.
+TTLCache lives in one process's memory. RedisCache (below) stores the same
+data in Redis so the API and the worker share it; make_cache picks one.
 """
 
 import logging
+import pickle
 import threading
 import time
 from collections import OrderedDict
@@ -81,3 +82,94 @@ class TTLCache:
 
     def __len__(self) -> int:
         return len(self._entries)
+
+
+class RedisCache:
+    """The same cache as TTLCache, stored in Redis so every process shares it.
+
+    In Docker the API and the worker are separate processes; with Redis a quote
+    fetched by one is reused by the other, so free API limits go further.
+
+    Values are pickled. That is only safe because this Redis is private to the
+    app (reachable only on the Docker network); never point it at a shared one.
+    If Redis is down, the cache steps aside and data is fetched directly.
+    """
+
+    def __init__(
+        self,
+        client: Any,
+        namespace: str,
+        *,
+        max_stale_seconds: float = 24 * 3600,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._redis = client
+        self._prefix = f"tt:{namespace}:"
+        self._max_stale = max_stale_seconds
+        self._clock = clock
+
+    def _key(self, key: Hashable) -> str:
+        return self._prefix + repr(key)
+
+    def _read(self, key: str) -> tuple[float, Any] | None:
+        try:
+            raw = self._redis.get(key)
+        except Exception:
+            logger.warning("Redis unavailable; fetching without the cache", exc_info=True)
+            return None
+        if raw is None:
+            return None
+        stored_at, value = pickle.loads(raw)
+        return stored_at, value
+
+    def _write(self, key: str, value: Any) -> None:
+        try:
+            payload = pickle.dumps((self._clock(), value))
+            self._redis.set(key, payload, ex=max(1, int(self._max_stale)))
+        except Exception:
+            logger.warning("Redis unavailable; value not cached", exc_info=True)
+
+    def get_or_fetch[T](
+        self,
+        key: Hashable,
+        ttl: float,
+        fetch: Callable[[], T],
+        *,
+        fallback_on: tuple[type[Exception], ...] = (Exception,),
+    ) -> tuple[T, bool]:
+        redis_key = self._key(key)
+        entry = self._read(redis_key)
+        now = self._clock()
+        if entry is not None and now - entry[0] < ttl:
+            return entry[1], False
+        try:
+            value = fetch()
+        except fallback_on:
+            if entry is not None and now - entry[0] < self._max_stale:
+                logger.warning("Serving stale cache for %s after fetch failure", key)
+                return entry[1], True
+            raise
+        self._write(redis_key, value)
+        return value, False
+
+    def clear(self) -> None:
+        try:
+            for key in self._redis.scan_iter(match=self._prefix + "*"):
+                self._redis.delete(key)
+        except Exception:
+            logger.warning("Redis unavailable; cache not cleared", exc_info=True)
+
+
+Cache = TTLCache | RedisCache
+
+
+def make_cache(namespace: str, *, max_entries: int = 2048) -> Cache:
+    """A Redis cache when REDIS_URL is set, otherwise an in-memory one."""
+    from app.core.config import get_settings
+
+    url = get_settings().redis_url
+    if not url:
+        return TTLCache(max_entries=max_entries)
+    import redis
+
+    return RedisCache(redis.Redis.from_url(url, socket_timeout=2), namespace)

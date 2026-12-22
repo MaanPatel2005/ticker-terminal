@@ -6,7 +6,7 @@ Profiles change rarely and statements only when a company files a 10-K or
 
 from collections.abc import Sequence
 
-from app.core.cache import TTLCache
+from app.core.cache import Cache, TTLCache
 from app.providers.base import FinancialsProvider, ProfileProvider, ProviderError
 from app.schemas.company import CompanyProfile, FinancialStatement, PeriodKind, StatementKind
 from app.schemas.market import SymbolInfo
@@ -27,7 +27,7 @@ class CompanyService:
         profile_providers: Sequence[ProfileProvider],
         financials_providers: Sequence[FinancialsProvider],
         symbols: SymbolDirectory,
-        cache: TTLCache | None = None,
+        cache: Cache | None = None,
     ) -> None:
         self._profiles = profile_providers
         self._financials = financials_providers

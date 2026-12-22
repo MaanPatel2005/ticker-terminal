@@ -10,9 +10,10 @@ Tests replace these with fakes via app.dependency_overrides.
 from functools import lru_cache
 from pathlib import Path
 
-from app.core.cache import TTLCache
+from app.core.cache import make_cache
 from app.core.config import get_settings
-from app.db.session import get_session_factory
+from app.core.locks import ProcessLock
+from app.db.session import get_engine, get_session_factory
 from app.providers.base import (
     EconProvider,
     FinancialsProvider,
@@ -60,7 +61,7 @@ def get_market_data_service() -> MarketDataService:
     providers: list[MarketDataProvider] = [_yfinance()]
     if finnhub := _finnhub():
         providers.append(finnhub)
-    return MarketDataService(providers, get_symbol_directory(), TTLCache())
+    return MarketDataService(providers, get_symbol_directory(), make_cache("market"))
 
 
 @lru_cache
@@ -73,7 +74,9 @@ def get_company_service() -> CompanyService:
         financials.append(SecEdgarProvider(agent))
     financials.append(_yfinance())
     # Statements and profiles are larger, so they get their own small cache.
-    return CompanyService(profiles, financials, get_symbol_directory(), TTLCache(max_entries=256))
+    return CompanyService(
+        profiles, financials, get_symbol_directory(), make_cache("company", max_entries=256)
+    )
 
 
 @lru_cache
@@ -82,12 +85,14 @@ def get_news_service() -> NewsService:
     if finnhub := _finnhub():
         providers.append(finnhub)
     providers.append(_yfinance())
-    return NewsService(providers, get_symbol_directory(), TTLCache(max_entries=256))
+    return NewsService(providers, get_symbol_directory(), make_cache("news", max_entries=256))
 
 
 @lru_cache
 def get_market_overview_service() -> MarketOverviewService:
-    return MarketOverviewService([_yfinance()], get_symbol_directory(), TTLCache(max_entries=64))
+    return MarketOverviewService(
+        [_yfinance()], get_symbol_directory(), make_cache("overview", max_entries=64)
+    )
 
 
 @lru_cache
@@ -96,12 +101,13 @@ def get_econ_service() -> EconService:
     if key := get_settings().fred_api_key:
         providers.append(FredApiProvider(key))
     providers.append(FredCsvProvider())
-    return EconService(providers, TTLCache(max_entries=128))
+    return EconService(providers, make_cache("econ", max_entries=128))
 
 
 @lru_cache
 def get_trading_service() -> TradingService:
-    return TradingService(get_market_data_service())
+    # On Postgres the trading lock is shared by the API and worker processes.
+    return TradingService(get_market_data_service(), lock=ProcessLock(get_engine()))
 
 
 @lru_cache

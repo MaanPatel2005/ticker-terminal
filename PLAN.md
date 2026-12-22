@@ -7,7 +7,7 @@
 |---|---|
 | **Owner / PM** | You |
 | **Developer** | Claude |
-| **Status** | Phase 6 complete — Phase 7 next |
+| **Status** | Phase 7a complete — Phase 7b next |
 | **Last updated** | 2026-12-21 |
 
 ---
@@ -83,6 +83,11 @@
 | D48 | Notifications | Stored in a `notification` table, polled by the frontend every 30 s, with pop-ups for ones that arrive while the app is open; kept (unlinked) when their alert is deleted | WebSockets replace polling in Phase 7 |
 | D49 | User data on downgrade | Migrations refuse to roll back while saved screens or alerts exist; market data that can be rebuilt (screener rows, snapshots) is not protected the same way | Never silently delete what the user typed |
 | D50 | Screener prices | Built only from settled sessions and split-adjusted (not dividend-adjusted) closes; a failed build is retried within the hour | "Last close" and "price return" must mean exactly that |
+| D51 | Phase 7 split | 7a: Docker Compose, Postgres, a separate worker, Redis cache. 7b: WebSocket live updates, Playwright end-to-end tests, structured logs and metrics | Smaller, reviewable PRs |
+| D52 | Processes | In Docker the API runs with `ENABLE_JOBS=false` and applies migrations; a worker container (`python -m app.worker`) runs all scheduled jobs and starts after the API is healthy | Slow jobs never compete with web requests; one place runs migrations |
+| D53 | Cross-process locking | On Postgres the trading lock also takes a Postgres advisory lock on its own connection | The API and worker are separate processes; fills, resets, and snapshots must still never overlap |
+| D54 | Shared cache | Redis when `REDIS_URL` is set (pickled values, private network only), in-memory otherwise; Redis outages fall back to direct fetches | Both processes reuse each other's quotes and stay within free API limits |
+| D55 | Database in Docker | Postgres 17; SQLite stays the default for running without Docker; a CI job runs migrations, money, and lock tests against real Postgres | The Money type and migrations were designed for this switch |
 
 ---
 

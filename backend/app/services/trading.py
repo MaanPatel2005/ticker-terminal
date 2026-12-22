@@ -30,7 +30,6 @@ database transaction behind a lock shared with the background job.
 """
 
 import logging
-import threading
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, time
@@ -40,6 +39,7 @@ from typing import Literal
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.core.locks import ProcessLock
 from app.db.models import Account, EquitySnapshot, Order, Position, Transaction
 from app.providers.base import ProviderError
 from app.schemas.market import Quote
@@ -103,13 +103,15 @@ class TradingService:
         self,
         market: MarketDataService,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        lock: ProcessLock | None = None,
     ) -> None:
         self._market = market
         self._clock = clock
-        self._lock = threading.Lock()
+        # Cross-process on Postgres (API and worker), a plain thread lock otherwise.
+        self._lock = lock or ProcessLock()
 
     @property
-    def lock(self) -> threading.Lock:
+    def lock(self) -> ProcessLock:
         """Held while account state changes (fills, resets). Snapshots publish under it too."""
         return self._lock
 

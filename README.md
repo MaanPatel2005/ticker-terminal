@@ -22,7 +22,7 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 | 4 | Paper trading & watchlists | ✅ Done |
 | 5 | Screener | ✅ Done |
 | 6 | Alerts | ✅ Done |
-| 7 | Scaling, Docker & hardening | ⏳ Next |
+| 7 | Scaling, Docker & hardening | 🚧 7a done (Docker, Postgres, worker, Redis); 7b next |
 | 8 | Forecasting | |
 
 ## Tech stack
@@ -32,7 +32,9 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, TradingView
   Lightweight Charts, Lucide icons, IBM Plex · Vitest,
   React Testing Library, MSW, oxlint, Prettier
-- **CI:** GitHub Actions (lint, type check, tests, and build on every push and pull request)
+- **Infrastructure:** Docker Compose, Postgres 17, Redis 7, nginx
+- **CI:** GitHub Actions (lint, type check, tests, and build on every push and pull request; Postgres
+  tests against a real database; Docker image builds)
 
 ## Features so far
 
@@ -66,7 +68,28 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 - Light and dark themes
 - Backend caching with "serve stale data if the provider is down", plus an optional Finnhub fallback
 
-## Getting started
+## Run with Docker (everything at once)
+
+**Prerequisite:** Docker Desktop.
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:8080. This starts five containers:
+
+| Service | What it does |
+|---|---|
+| `frontend` | nginx serving the built React app, forwarding `/api` to the backend |
+| `backend` | FastAPI (API docs at http://localhost:8000/docs); applies database migrations on startup |
+| `worker` | Runs the scheduled jobs: order matching, alerts, equity snapshots, screener rebuilds |
+| `postgres` | The database (data kept in a Docker volume) |
+| `redis` | A cache shared by the backend and the worker |
+
+Optional API keys are read from `backend/.env` if it exists. Stop with `docker compose down`
+(add `-v` to also delete the database volume and start fresh).
+
+## Getting started (without Docker)
 
 **Prerequisites:** Python 3.13+, Node 24+, git.
 

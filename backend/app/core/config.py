@@ -18,8 +18,11 @@ class Settings(BaseSettings):
 
     # Database. SQLite file next to the backend by default; Postgres in Phase 7.
     database_url: str = f"sqlite:///{Path(__file__).resolve().parents[2] / 'ticker_terminal.db'}"
-    # Background jobs (order matching). Tests turn this off.
+    # Background jobs (orders, alerts, snapshots, screener). Off for the API
+    # container in Docker, where a separate worker process runs them; off in tests.
     enable_jobs: bool = True
+    # Shared cache. Empty: each process keeps its own in-memory cache.
+    redis_url: str = ""
 
     # API keys (used from Phase 1 / Phase 3). Never commit real values.
     finnhub_api_key: str = ""

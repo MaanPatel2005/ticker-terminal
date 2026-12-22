@@ -31,3 +31,30 @@ describe('AlertMenu', () => {
     })
   })
 })
+
+describe('AlertMenu decimal input', () => {
+  it('sends 0.5 when the user types 0,5', async () => {
+    renderWithProviders(<AlertMenu symbol="AAPL" price={200} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Alert' }))
+    const dialog = screen.getByRole('dialog', { name: 'New alert for AAPL' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Moves today' }))
+    await userEvent.type(within(dialog).getByLabelText('Percent move'), '0,5')
+    expect(within(dialog).getByText(/Moves today by 0.50%/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create alert' }))
+    await within(dialog).findByRole('status')
+    expect(alertsStore.lastCreate).toEqual({
+      symbol: 'AAPL',
+      condition: 'day_move',
+      threshold: '0.5',
+    })
+  })
+
+  it('refuses two separators with a visible message', async () => {
+    renderWithProviders(<AlertMenu symbol="AAPL" price={200} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Alert' }))
+    const dialog = screen.getByRole('dialog', { name: 'New alert for AAPL' })
+    await userEvent.type(within(dialog).getByLabelText('Alert price'), '1,000.50')
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Use a single decimal point')
+    expect(within(dialog).getByRole('button', { name: 'Create alert' })).toBeDisabled()
+  })
+})
