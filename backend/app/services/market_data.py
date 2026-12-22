@@ -9,7 +9,7 @@ Responsibilities:
 import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pandas as pd
 
@@ -82,6 +82,22 @@ class MarketDataService:
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(pool.map(safe, symbols))
         return [q for q in results if q is not None]
+
+    def daily_bars(self, symbol: str, start: date) -> list[Bar]:
+        """Daily bars from `start` to today (cached for a day per start date)."""
+        sym, _ = self._resolve(symbol)
+        bars, _ = self._cache.get_or_fetch(
+            ("daily", sym, start.isoformat()),
+            24 * 3600,
+            lambda: self._first_success(
+                lambda p: p.get_history(
+                    sym, "1d", start=datetime.combine(start, datetime.min.time(), tzinfo=UTC)
+                )
+            ),
+            fallback_on=(ProviderError,),
+        )
+        result: list[Bar] = bars
+        return result
 
     # ---- history -------------------------------------------------------
     def history(self, symbol: str, range_: str, indicator_names: list[str]) -> History:

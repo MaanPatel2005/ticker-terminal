@@ -14,17 +14,19 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import EquitySnapshot
+from app.db.models import EquitySnapshot, Position
 from app.providers.base import ProviderError
 from app.schemas.trading import PerformanceOut, PerformancePoint
 from app.services.market_data import MarketDataService, SymbolNotFound
-from app.services.market_hours import last_closed_session
+from app.services.market_hours import last_closed_session, order_session
 from app.services.ranges import MARKET_TZ, market_date
 from app.services.trading import TradingService, money, to_decimal
 
 BENCHMARK = "SPY"
-# Wait a little after the close so the final prices have settled.
-SNAPSHOT_DELAY = timedelta(minutes=5)
+# Free quotes lag the market by up to ~15 minutes, so wait past that.
+SNAPSHOT_DELAY = timedelta(minutes=20)
+# A closing print is stamped at the close; allow a minute for the last trade.
+CLOSE_TOLERANCE = timedelta(minutes=1)
 REGULAR_CLOSE = time(16, 0)
 
 
@@ -45,30 +47,76 @@ class PerformanceService:
 
     # ---- snapshots ----------------------------------------------------
     def record_snapshot(self, db: Session) -> EquitySnapshot | None:
-        """Save the account's value for the last closed session, once. Safe to call often."""
+        """Save the account's value at the last close, once. Safe to call often.
+
+        Only saves when it can be right:
+        - between the close (+ the quote delay) and the next open, since after
+          the next open the account and prices no longer reflect that close;
+        - with a closing price for every holding and for SPY (a quote whose
+          trade time is the close), otherwise it waits for the next run;
+        - under the trading lock, and only if the account was not reset meanwhile.
+        """
         now = self._clock()
         session = last_closed_session(now)
         if session is None or now < session.close + SNAPSHOT_DELAY:
             return None
-        account = self._trading.account(db)
-        if self._start(account) >= session.close:
-            return None  # the account did not exist (or was reset) after that close
+        upcoming = order_session(now)
+        if upcoming is not None and upcoming.open <= now:
+            return None  # the next session has started: too late to know that close
         day = market_date(session.open)
-        if db.scalar(select(EquitySnapshot).where(EquitySnapshot.date == day)) is not None:
+        if self._snapshot_exists(db, day):
             return None
+        account = self._trading.account(db)
+        start = self._start(account)
+        if start >= session.close:
+            return None  # the account did not exist (or was reset) after that close
 
-        portfolio = self._trading.portfolio(db)
-        snapshot = EquitySnapshot(
-            date=day,
-            equity=portfolio.equity,
-            cash=portfolio.cash,
-            positions_value=portfolio.positions_value,
-            benchmark_close=self._benchmark_price(),
-            recorded_at=now,
-        )
-        db.add(snapshot)
-        db.commit()
-        return snapshot
+        held = [p.symbol for p in db.scalars(select(Position)).all()]
+        closes = self._closing_prices([*held, BENCHMARK], session.close)
+        if closes is None:
+            return None  # some closing price is not available yet
+
+        with self._trading.lock:
+            db.expire_all()  # see resets and fills made while prices were fetched
+            account = self._trading.account(db)
+            if self._start(account) != start or self._snapshot_exists(db, day):
+                return None
+            positions = db.scalars(select(Position)).all()
+            if any(p.symbol not in closes for p in positions):
+                return None
+            positions_value = sum((closes[p.symbol] * p.quantity for p in positions), Decimal(0))
+            snapshot = EquitySnapshot(
+                date=day,
+                equity=money(account.cash + positions_value),
+                cash=money(account.cash),
+                positions_value=money(positions_value),
+                benchmark_close=closes[BENCHMARK],
+                recorded_at=now,
+            )
+            db.add(snapshot)
+            db.commit()
+            return snapshot
+
+    @staticmethod
+    def _snapshot_exists(db: Session, day: date) -> bool:
+        return db.scalar(select(EquitySnapshot.id).where(EquitySnapshot.date == day)) is not None
+
+    def _closing_prices(self, symbols: list[str], close: datetime) -> dict[str, Decimal] | None:
+        """Closing price for each symbol, or None unless every one is confirmed final."""
+        wanted = list(dict.fromkeys(symbols))
+        quotes = {q.symbol: q for q in self._market.quotes(wanted)}
+        prices: dict[str, Decimal] = {}
+        for symbol in wanted:
+            quote = quotes.get(symbol)
+            if (
+                quote is None
+                or quote.stale
+                or quote.traded_at is None
+                or quote.traded_at < close - CLOSE_TOLERANCE
+            ):
+                return None
+            prices[symbol] = to_decimal(quote.price)
+        return prices
 
     # ---- performance --------------------------------------------------
     def performance(self, db: Session) -> PerformanceOut:
@@ -125,20 +173,22 @@ class PerformanceService:
             return None
 
     def _benchmark_base(self, start: datetime) -> Decimal | None:
-        """SPY's last close at or before `start`: the price you could have bought it at."""
-        age = self._clock() - start
-        range_ = "1Y" if age <= timedelta(days=330) else "5Y"
+        """SPY's last close at or before `start`: the price you could have bought it at.
+
+        Always uses daily bars from a short window before the start, however old
+        the account is (weekly bars cannot say when their close happened).
+        """
+        window_start = market_date(start) - timedelta(days=10)
         try:
-            history = self._market.history(BENCHMARK, range_, [])
+            bars = self._market.daily_bars(BENCHMARK, window_start)
         except (ProviderError, SymbolNotFound):
             return None
         closes = []
-        for bar in history.bars:
+        for bar in bars:
             day = market_date(bar.time)
             closed_at = datetime.combine(day, REGULAR_CLOSE, tzinfo=MARKET_TZ)
             if closed_at <= start:
                 closes.append(bar.close)
         if closes:
             return to_decimal(closes[-1])
-        # Started before the history window: fall back to the oldest bar.
-        return to_decimal(history.bars[0].close) if history.bars else None
+        return to_decimal(bars[0].close) if bars else None

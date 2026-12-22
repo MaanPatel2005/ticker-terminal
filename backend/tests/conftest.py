@@ -38,3 +38,11 @@ def client(service: MarketDataService) -> Iterator[TestClient]:
     app.dependency_overrides[get_symbol_directory] = directory
     with TestClient(app) as c:
         yield c
+
+
+@pytest.fixture(autouse=True)
+def _no_real_pauses(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rate-limit pauses in the Yahoo provider must never slow the test suite down."""
+    from app.providers import yfinance_provider
+
+    monkeypatch.setattr(yfinance_provider, "_pause", lambda _seconds: None)

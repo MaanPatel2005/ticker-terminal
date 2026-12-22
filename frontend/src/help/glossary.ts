@@ -407,6 +407,51 @@ export const GLOSSARY = {
     why: 'Answers the key question for any strategy: would you have done better just buying the index?',
     watch: 'A few days or weeks is mostly noise. Comparisons mean more over months.',
   },
+  screener: {
+    title: 'Stock screener',
+    what: 'A filter over all S&P 500 stocks: set conditions like “P/E below 15” or “dividend yield above 3%” and see which stocks match.',
+    how: 'The data is rebuilt every weekday after the close (prices, returns, and fundamentals), so results reflect the last close.',
+    why: 'Narrows 500 companies down to a short list worth researching. It is a starting point, not a buy list.',
+  },
+  period_return: {
+    title: 'Return over a period',
+    what: 'How much the price changed over the last month, since January 1 (YTD), or over the last year.',
+    why: 'Compares recent performance across stocks. Strong recent returns are the basis of momentum strategies.',
+    watch: 'Price return only: dividends are not included.',
+  },
+  from_high: {
+    title: 'Distance from the 52-week high',
+    what: 'How far the price is below its highest point of the past year. 0% means it is at the high.',
+    why: 'Stocks near their highs show strength; stocks far below can be beaten down, cheap, or in trouble.',
+  },
+  preset_mega_cap: {
+    title: 'Mega caps',
+    what: 'Companies worth at least $200 billion.',
+    why: 'The largest companies drive most of the S&P 500’s moves, because the index weights by market cap.',
+  },
+  preset_value: {
+    title: 'Value screen',
+    what: 'Profitable companies with a P/E ratio of 15 or less: cheap relative to their earnings.',
+    why: 'Value investing bets that cheap stocks are often mispriced and will catch up.',
+    watch: 'A low P/E can be a “value trap” when earnings are about to fall.',
+  },
+  preset_dividend: {
+    title: 'Dividend screen',
+    what: 'Stocks with a dividend yield of at least 3%.',
+    why: 'Income investors look for steady cash payments on top of price changes.',
+    watch: 'Very high yields can signal that a dividend cut is coming.',
+  },
+  preset_momentum: {
+    title: 'Momentum screen',
+    what: 'Stocks up at least 15% in three months and within 5% of their 52-week high.',
+    why: 'Momentum strategies bet that recent winners keep winning for a while, a pattern seen in many markets.',
+    watch: 'Momentum can reverse sharply when the market turns.',
+  },
+  preset_low_volatility: {
+    title: 'Low-volatility screen',
+    what: 'Stocks with a beta of 0.7 or less: historically they moved much less than the market.',
+    why: 'Defensive investors use them to smooth out swings in a portfolio.',
+  },
 } satisfies Record<string, GlossaryEntry>
 
 export type GlossaryTerm = keyof typeof GLOSSARY

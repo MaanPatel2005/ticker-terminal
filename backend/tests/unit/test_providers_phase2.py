@@ -273,3 +273,43 @@ def test_get_profile_reads_fund_data_only_when_needed(fake_yf: type[FakeTicker])
     profile = YFinanceProvider().get_profile(SPY)
     assert profile.name == "Vanguard S&P 500 ETF"
     assert profile.stats.expense_ratio is None
+
+
+def test_yfinance_fundamentals(fake_yf: type[FakeTicker]) -> None:
+    fake_yf.info = {"marketCap": 3e12, "trailingPE": 30.0, "dividendYield": 0.5, "beta": 1.2}
+    data = YFinanceProvider().get_fundamentals(["AAPL", "MSFT"])
+    assert data["AAPL"]["market_cap"] == 3e12
+    assert data["MSFT"]["dividend_yield"] == 0.5
+    assert data["AAPL"]["forward_pe"] is None
+
+
+def test_yfinance_fundamentals_failures(fake_yf: type[FakeTicker]) -> None:
+    fake_yf.info = {}
+    with pytest.raises(ProviderError, match="no fundamentals"):
+        YFinanceProvider().get_fundamentals(["AAPL"])
+    fake_yf.error = RuntimeError("rate limited")
+    with pytest.raises(ProviderError):
+        YFinanceProvider().get_fundamentals(["AAPL"])
+
+
+def test_yfinance_fundamentals_retry_failures_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Regression: rate-limited requests left ~95 of 503 stocks without fundamentals.
+    attempts: dict[str, int] = {}
+
+    class Flaky:
+        def __init__(self, symbol: str) -> None:
+            self.symbol = symbol
+
+        @property
+        def info(self) -> dict[str, Any]:
+            attempts[self.symbol] = attempts.get(self.symbol, 0) + 1
+            if self.symbol == "MSFT" and attempts[self.symbol] == 1:
+                raise RuntimeError("Too Many Requests")
+            if self.symbol == "GONE":
+                raise RuntimeError("Too Many Requests")
+            return {"marketCap": 1e12}
+
+    monkeypatch.setattr(yfinance_provider.yf, "Ticker", Flaky)
+    data = YFinanceProvider().get_fundamentals(["AAPL", "MSFT", "GONE"])
+    assert sorted(data) == ["AAPL", "MSFT"]
+    assert attempts == {"AAPL": 1, "MSFT": 2, "GONE": 2}

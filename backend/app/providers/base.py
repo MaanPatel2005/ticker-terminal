@@ -75,3 +75,11 @@ class EconProvider(Protocol):
     def get_series(self, series_id: str, start: date) -> list[EconPoint]:
         """Observations from `start` onward, oldest first. Missing values are skipped."""
         ...
+
+
+class ScreenerDataProvider(Protocol):
+    name: str
+
+    def get_daily_bars(self, symbols: list[str], period: str) -> dict[str, list[Bar]]: ...
+
+    def get_fundamentals(self, symbols: list[str]) -> dict[str, dict[str, float | None]]: ...

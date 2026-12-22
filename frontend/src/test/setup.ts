@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 
 import { charts, createFakeChart } from './chartMock'
 import { server } from './server'
+import { resetScreenerStore } from './screenerStore'
 import { resetTradingStore } from './tradingStore'
 
 vi.mock('lightweight-charts', async (importOriginal) => ({
@@ -18,5 +19,6 @@ afterEach(() => {
   charts.length = 0
   localStorage.clear()
   resetTradingStore()
+  resetScreenerStore()
 })
 afterAll(() => server.close())

@@ -137,5 +137,19 @@ def test_downgrade_refuses_to_drop_limit_orders(tmp_path: Path) -> None:
                 "('AAPL', 'buy', 'limit', 1, '90', 'gtc', 'pending', '2026-06-12 22:00:00')"
             )
         )
+        conn.execute(
+            text(
+                "INSERT INTO equity_snapshot (date, equity, cash, positions_value, recorded_at) "
+                "VALUES ('2026-06-12', '101000', '101000', '0', '2026-06-12 20:30:00')"
+            )
+        )
+    with create_engine(url).connect() as conn:
+        version_before = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
     with pytest.raises(RuntimeError, match="Cannot downgrade below Phase 4b"):
         command.downgrade(config, "488bd1745dc1")
+    # Regression: the refusal used to leave later revisions (and their tables) already dropped.
+    with create_engine(url).connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM equity_snapshot")).scalar() == 1
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == (
+            version_before
+        )

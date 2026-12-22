@@ -7,7 +7,7 @@
 |---|---|
 | **Owner / PM** | You |
 | **Developer** | Claude |
-| **Status** | Phase 4 complete — Phase 5 next |
+| **Status** | Phase 5 complete — Phase 6 next |
 | **Last updated** | 2026-12-21 |
 
 ---
@@ -75,6 +75,10 @@
 | D40 | Performance tracking | A job saves one equity snapshot per trading day, 5+ minutes after the close; the chart is percent return since start or reset vs SPY from its last close before the start, plus a live point for today | Answers "would I have done better buying the index?" |
 | D41 | Trusted trade times | Quotes carry `traded_at` separately from display time; fills require a trade time from the current session | A quote without a trade time may be yesterday's close |
 | D42 | Safe downgrades | Migrations refuse to roll back when data cannot be represented safely in the older schema | Never silently turn a limit order into a market order |
+| D43 | Screener data | Rebuilt weekdays at 5:15 PM ET (plus an hourly catch-up if missing, old, or failed): one chunked batch of 2 years of daily bars + one fundamentals request per stock; stored as floats in `screener_row` and queried with SQL | Instant screening regardless of how slow the free sources are |
+| D44 | Rate limits | Batch downloads go out in chunks of 100 with pauses; failed symbols and fundamentals are retried once; a stock without fresh data keeps its previous row | Yahoo rate-limits bursts; partial failures must never shrink the universe |
+| D45 | Equity snapshots | Saved only between the close (+20 min for delayed quotes) and the next open, only with closing prints for every holding and SPY, and published under the trading lock | A snapshot must reflect that day's close exactly |
+| D46 | Migrations on SQLite | Run in one transaction (manual BEGIN), so a refused or failing migration changes nothing | Partial downgrades lost data |
 
 ---
 
@@ -268,7 +272,7 @@ ticker-terminal/
 - Multiple named watchlists; add/remove symbols; columns: last, change, % change, volume.
 
 ### 6.9 Screener (S&P 500)
-- Filters: sector, market cap, price, P/E, dividend yield, % change (1D / 1M / YTD), distance from 52-week high/low, average volume, beta.
+- Filters: sector, market cap, price, P/E, forward P/E, dividend yield, % change (1D / 1M / YTD / 1Y), distance from the 52-week high, average volume, beta. Strategy presets: mega caps, value, dividend, momentum, near 52-week high, low volatility.
 - Sortable results table; click a row to open the Security page.
 - Data comes from a **nightly snapshot job**, not live calls (≈500 symbols would blow the rate limits).
 - Saved screens (name + filter set).

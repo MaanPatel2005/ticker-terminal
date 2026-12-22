@@ -7,6 +7,8 @@ is converted into ProviderError so the service layer can fall back.
 import logging
 import math
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import Any
 
@@ -34,6 +36,12 @@ from app.services.statements import (
 
 logger = logging.getLogger(__name__)
 
+
+# Batch downloads: chunk size and pauses that stay under Yahoo's rate limits.
+BATCH_CHUNK = 100
+CHUNK_PAUSE = 1.0
+RETRY_PAUSE = 10.0
+_pause = time.sleep  # replaced in tests
 
 # yf.download keeps its results in one process-wide buffer and waits until that
 # buffer holds as many results as it asked for. Two downloads at once can mix
@@ -324,7 +332,37 @@ class YFinanceProvider:
 
     # ---- Phase 3: many symbols at once --------------------------------------
     def get_daily_bars(self, symbols: list[str], period: str) -> dict[str, list[Bar]]:
-        """Daily bars for many symbols in one batch download. Keys use our symbols."""
+        """Daily bars for many symbols. Keys use our symbols.
+
+        Yahoo rate-limits bursts ("Too Many Requests"), so symbols are fetched in
+        chunks with short pauses, and any that fail are retried once after a
+        longer pause. Partial results are returned; nothing at all is an error.
+        """
+        out: dict[str, list[Bar]] = {}
+        pending = list(dict.fromkeys(symbols))
+        for attempt in range(2):
+            missing: list[str] = []
+            for i in range(0, len(pending), BATCH_CHUNK):
+                chunk = pending[i : i + BATCH_CHUNK]
+                if i:
+                    _pause(CHUNK_PAUSE)
+                try:
+                    got = self._download_chunk(chunk, period)
+                except ProviderError as exc:
+                    logger.warning("Batch download chunk failed: %s", exc)
+                    got = {}
+                out.update(got)
+                missing += [s for s in chunk if s not in got]
+            if not missing or attempt == 1:
+                break
+            logger.info("Retrying %d symbols after a pause", len(missing))
+            _pause(RETRY_PAUSE)
+            pending = missing
+        if not out:
+            raise ProviderError("yfinance batch download returned nothing")
+        return out
+
+    def _download_chunk(self, symbols: list[str], period: str) -> dict[str, list[Bar]]:
         to_ours = {to_yahoo_symbol(s): s for s in symbols}
         try:
             with _DOWNLOAD_LOCK:
@@ -372,3 +410,47 @@ class YFinanceProvider:
         if not out:
             raise ProviderError("yfinance batch download had no usable bars")
         return out
+
+    # ---- Phase 5: fundamentals for the screener -----------------------------
+    def get_fundamentals(self, symbols: list[str]) -> dict[str, dict[str, float | None]]:
+        """Market cap, P/E, dividend yield, beta, and average volume per symbol.
+
+        One Yahoo request per symbol (about 36 s for the S&P 500 with 4 at a
+        time). Symbols that fail (often Yahoo's rate limit) are retried once
+        after a pause, two at a time; any still failing are left out and the
+        caller keeps their older values.
+        """
+
+        def one(symbol: str) -> tuple[str, dict[str, float | None] | None]:
+            try:
+                info = yf.Ticker(to_yahoo_symbol(symbol)).info or {}
+            except Exception:
+                logger.debug("Fundamentals failed for %s", symbol, exc_info=True)
+                return symbol, None
+            if not info:
+                return symbol, None
+            return symbol, {
+                "market_cap": _num(info.get("marketCap")),
+                "pe_ratio": _num(info.get("trailingPE")),
+                "forward_pe": _num(info.get("forwardPE")),
+                # dividendYield is already a percent (0.33 = 0.33%)
+                "dividend_yield": _num(info.get("dividendYield")),
+                "beta": _num(info.get("beta")),
+                "avg_volume": _num(info.get("averageVolume")),
+            }
+
+        found: dict[str, dict[str, float | None]] = {}
+        pending = list(symbols)
+        for attempt, workers in enumerate((4, 2)):
+            if attempt:
+                logger.info("Retrying fundamentals for %d symbols after a pause", len(pending))
+                _pause(RETRY_PAUSE)
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                results = list(pool.map(one, pending))
+            found.update({sym: data for sym, data in results if data is not None})
+            pending = [sym for sym, data in results if data is None]
+            if not pending:
+                break
+        if not found:
+            raise ProviderError("yfinance returned no fundamentals")
+        return found
