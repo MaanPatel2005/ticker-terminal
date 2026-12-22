@@ -331,12 +331,17 @@ class YFinanceProvider:
         return sorted(items, key=lambda i: i.published_at, reverse=True)[:limit]
 
     # ---- Phase 3: many symbols at once --------------------------------------
-    def get_daily_bars(self, symbols: list[str], period: str) -> dict[str, list[Bar]]:
+    def get_daily_bars(
+        self, symbols: list[str], period: str, *, dividend_adjusted: bool = True
+    ) -> dict[str, list[Bar]]:
         """Daily bars for many symbols. Keys use our symbols.
 
         Yahoo rate-limits bursts ("Too Many Requests"), so symbols are fetched in
         chunks with short pauses, and any that fail are retried once after a
         longer pause. Partial results are returned; nothing at all is an error.
+
+        `dividend_adjusted=False` returns closes adjusted for splits only, so
+        returns computed from them are pure price returns (no dividends).
         """
         out: dict[str, list[Bar]] = {}
         pending = list(dict.fromkeys(symbols))
@@ -347,7 +352,7 @@ class YFinanceProvider:
                 if i:
                     _pause(CHUNK_PAUSE)
                 try:
-                    got = self._download_chunk(chunk, period)
+                    got = self._download_chunk(chunk, period, dividend_adjusted)
                 except ProviderError as exc:
                     logger.warning("Batch download chunk failed: %s", exc)
                     got = {}
@@ -362,7 +367,9 @@ class YFinanceProvider:
             raise ProviderError("yfinance batch download returned nothing")
         return out
 
-    def _download_chunk(self, symbols: list[str], period: str) -> dict[str, list[Bar]]:
+    def _download_chunk(
+        self, symbols: list[str], period: str, dividend_adjusted: bool = True
+    ) -> dict[str, list[Bar]]:
         to_ours = {to_yahoo_symbol(s): s for s in symbols}
         try:
             with _DOWNLOAD_LOCK:
@@ -371,7 +378,9 @@ class YFinanceProvider:
                     period=period,
                     interval="1d",
                     group_by="ticker",
-                    auto_adjust=True,
+                    # auto_adjust=True: closes adjusted for splits and dividends.
+                    # False: "Close" is adjusted for splits only.
+                    auto_adjust=dividend_adjusted,
                     threads=True,
                     progress=False,
                 )

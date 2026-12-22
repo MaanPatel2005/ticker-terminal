@@ -60,11 +60,17 @@ class FakeScreenerData:
         self.fail_fundamentals = False
         self.missing: set[str] = set()
         self.cap = 1e12
+        self.calls: list[bool] = []
 
-    def get_daily_bars(self, symbols: list[str], period: str) -> dict[str, list[Bar]]:
+    def get_daily_bars(
+        self, symbols: list[str], period: str, *, dividend_adjusted: bool = True
+    ) -> dict[str, list[Bar]]:
+        self.calls.append(dividend_adjusted)
         if self.fail_bars:
             raise ProviderError("down")
-        start = datetime(2026, 1, 2, tzinfo=MARKET_TZ)
+        # 30 daily bars ending Friday Jun 12, 2026: the last session closed
+        # before the test clock (Monday Jun 15 at noon ET).
+        start = datetime(2026, 5, 14, tzinfo=MARKET_TZ)
         return {s: daily([100.0 + i for i in range(30)], start) for s in symbols}
 
     def get_fundamentals(self, symbols: list[str]) -> dict[str, dict[str, float | None]]:
@@ -147,22 +153,22 @@ def test_stocks_without_fresh_prices_keep_their_previous_row(h: Harness) -> None
     h.service.build()
     original = h.data.get_daily_bars
 
-    def partial(symbols: list[str], period: str) -> dict[str, list[Bar]]:
-        bars = original(symbols, period)
+    def partial(symbols: list[str], period: str, **kwargs: bool) -> dict[str, list[Bar]]:
+        bars = original(symbols, period, **kwargs)
         bars.pop("AAPL")
         return bars
 
     h.data.get_daily_bars = partial  # type: ignore[method-assign]
-    h.now = FIXED_NOW + timedelta(days=1)
+    h.now = FIXED_NOW + timedelta(hours=1)  # same settled session (Friday)
     assert h.service.build() == 5
     rows = h.rows()
     assert rows["AAPL"].as_of == FIXED_NOW  # yesterday's row, kept as it was
-    assert rows["MSFT"].as_of == FIXED_NOW + timedelta(days=1)
+    assert rows["MSFT"].as_of == FIXED_NOW + timedelta(hours=1)
 
 
 def test_a_build_with_no_fresh_prices_at_all_changes_nothing(h: Harness) -> None:
     h.service.build()
-    h.data.get_daily_bars = lambda symbols, period: {"ZZZZ": []}  # type: ignore[method-assign,assignment]
+    h.data.get_daily_bars = lambda symbols, period, **kw: {"ZZZZ": []}  # type: ignore[method-assign,assignment]
     with pytest.raises(ProviderError, match="no fresh prices"):
         h.service.build()
     assert len(h.rows()) == 5
@@ -239,3 +245,56 @@ def test_sectors_and_saved_screens(h: Harness) -> None:
         assert h.service.saved(db) == []
         with pytest.raises(NotFound):
             h.service.delete_saved(db, 999)
+
+
+# ---------------------------------------------------------------- review of PR #10
+def test_unfinished_bars_are_never_published(h: Harness) -> None:
+    # Regression: a refresh during trading stored today's unfinished bar as the close.
+    original = h.data.get_daily_bars
+
+    def with_today(symbols: list[str], period: str, **kwargs: bool) -> dict[str, list[Bar]]:
+        bars = original(symbols, period, **kwargs)
+        today = datetime(2026, 6, 15, tzinfo=MARKET_TZ)  # Monday, market open at noon
+        for sym in bars:
+            bars[sym] = bars[sym] + daily([999.0], today)
+        return bars
+
+    h.data.get_daily_bars = with_today  # type: ignore[method-assign]
+    h.service.build()
+    assert h.rows()["AAPL"].price == 129.0  # Friday's close, not today's $999
+
+
+def test_stocks_missing_the_last_session_count_as_stale(h: Harness) -> None:
+    h.service.build()
+    original = h.data.get_daily_bars
+
+    def one_day_old(symbols: list[str], period: str, **kwargs: bool) -> dict[str, list[Bar]]:
+        bars = original(symbols, period, **kwargs)
+        bars["AAPL"] = bars["AAPL"][:-1]  # its Friday bar is missing
+        return bars
+
+    h.data.get_daily_bars = one_day_old  # type: ignore[method-assign]
+    h.now = FIXED_NOW + timedelta(hours=1)
+    h.service.build()
+    assert h.rows()["AAPL"].as_of == FIXED_NOW  # kept yesterday's row
+    assert h.rows()["MSFT"].as_of == FIXED_NOW + timedelta(hours=1)
+
+
+def test_screener_uses_closes_without_dividend_adjustment(h: Harness) -> None:
+    # Regression: dividend-adjusted closes turned price returns into total returns.
+    h.service.build()
+    assert h.data.calls == [False]
+
+
+def test_a_failed_build_is_retried_hourly_even_with_fresh_data(h: Harness) -> None:
+    # Regression: a failed 5:15 PM build waited until the afternoon data was 20 h old.
+    h.service.refresh()
+    h.tasks.pop()()  # a good build
+    h.data.fail_bars = True
+    h.service.refresh()
+    h.tasks.pop()()  # the nightly build fails
+    h.data.fail_bars = False
+    assert h.service.refresh_if_stale() is True
+    h.tasks.pop()()
+    with h.factory() as db:
+        assert h.service.status(db).last_error is None

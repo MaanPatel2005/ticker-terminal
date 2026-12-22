@@ -153,3 +153,52 @@ def test_downgrade_refuses_to_drop_limit_orders(tmp_path: Path) -> None:
         assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == (
             version_before
         )
+
+
+def test_downgrade_refuses_to_delete_saved_screens(tmp_path: Path) -> None:
+    """Regression: rolling back the screener deleted saved screens for good."""
+    import pytest
+    from sqlalchemy import text
+
+    from alembic import command
+
+    url = f"sqlite:///{tmp_path / 'screens.db'}"
+    config = _alembic_config(url)
+    command.upgrade(config, "head")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO saved_screen (name, filters, created_at) "
+                "VALUES ('Cheap tech', '{}', '2026-06-12 22:00:00')"
+            )
+        )
+        version = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    with pytest.raises(RuntimeError, match="saved screen"):
+        command.downgrade(config, "93a5f0eb6b15")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT name FROM saved_screen")).scalar() == "Cheap tech"
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == version
+
+
+def test_downgrade_refuses_to_delete_alerts(tmp_path: Path) -> None:
+    import pytest
+    from sqlalchemy import text
+
+    from alembic import command
+
+    url = f"sqlite:///{tmp_path / 'alerts.db'}"
+    config = _alembic_config(url)
+    command.upgrade(config, "head")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO alert (symbol, condition, threshold, active, created_at) "
+                "VALUES ('AAPL', 'price_above', '350', 1, '2026-06-12 22:00:00')"
+            )
+        )
+    with pytest.raises(RuntimeError, match="alert"):
+        command.downgrade(config, "e67be775c320")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM alert")).scalar() == 1

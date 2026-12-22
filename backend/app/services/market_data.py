@@ -18,7 +18,7 @@ from app.providers.base import MarketDataProvider, ProviderError
 from app.schemas.market import Bar, History, Point, Quote
 from app.services import indicators
 from app.services.fallback import first_success
-from app.services.ranges import RANGES, fetch_start, session_cutoff, visible_start
+from app.services.ranges import RANGES, fetch_start, market_date, session_cutoff, visible_start
 from app.services.symbols import SymbolDirectory
 
 logger = logging.getLogger(__name__)
@@ -83,11 +83,16 @@ class MarketDataService:
             results = list(pool.map(safe, symbols))
         return [q for q in results if q is not None]
 
-    def daily_bars(self, symbol: str, start: date) -> list[Bar]:
-        """Daily bars from `start` to today (cached for a day per start date)."""
+    def daily_bars(self, symbol: str, start: date, through: date) -> list[Bar]:
+        """Daily bars from `start` through the session on `through`.
+
+        Bars after `through` (such as today's unfinished one) are dropped, and the
+        cache key includes `through`, so a cached response from earlier in a day
+        is never reused once that day's session has closed.
+        """
         sym, _ = self._resolve(symbol)
         bars, _ = self._cache.get_or_fetch(
-            ("daily", sym, start.isoformat()),
+            ("daily", sym, start.isoformat(), through.isoformat()),
             24 * 3600,
             lambda: self._first_success(
                 lambda p: p.get_history(
@@ -96,7 +101,7 @@ class MarketDataService:
             ),
             fallback_on=(ProviderError,),
         )
-        result: list[Bar] = bars
+        result: list[Bar] = [b for b in bars if market_date(b.time) <= through]
         return result
 
     # ---- history -------------------------------------------------------

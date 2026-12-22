@@ -29,12 +29,11 @@ describe('App shell', () => {
     expect(await screen.findByRole('heading', { name: 'Apple Inc. · AAPL' })).toBeInTheDocument()
   })
 
-  it('navigates to a planned page', async () => {
+  it('navigates to the alerts page', async () => {
     renderWithProviders(<App />)
     await userEvent.click(screen.getByRole('link', { name: 'Alerts' }))
 
-    expect(screen.getByRole('heading', { name: 'Alerts' })).toBeInTheDocument()
-    expect(screen.getByText('Planned for Phase 6')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /Alerts/ })).toBeInTheDocument()
   })
 
   it('opens settings from the gear icon', async () => {

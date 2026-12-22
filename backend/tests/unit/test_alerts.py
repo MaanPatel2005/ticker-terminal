@@ -1,0 +1,160 @@
+from datetime import timedelta
+from decimal import Decimal
+
+import pytest
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.models import Notification
+from app.schemas.alerts import AlertIn, AlertUpdate
+from app.services.alerts import AlertService
+from app.services.market_data import SymbolNotFound
+from app.services.trading import NotFound, OrderRejected
+from tests.fakes import MARKET_CLOSED, MARKET_OPEN
+from tests.unit.test_trading import Env
+
+D = Decimal
+
+
+class Harness:
+    def __init__(self) -> None:
+        self.env = Env()  # FakeProvider quotes $100 with a +1.00% change by default
+        self.db: Session = self.env.db
+        self.service = AlertService(self.env.market, clock=self.env.clock)
+
+    def add(self, condition: str, threshold: str, symbol: str = "AAPL") -> int:
+        body = AlertIn(symbol=symbol, condition=condition, threshold=D(threshold))  # type: ignore[arg-type]
+        return self.service.create(self.db, body).id
+
+
+@pytest.fixture
+def h() -> Harness:
+    return Harness()
+
+
+@pytest.mark.parametrize(
+    ("condition", "threshold", "fires"),
+    [
+        ("price_above", "99", True),
+        ("price_above", "100", True),  # at the threshold counts
+        ("price_above", "101", False),
+        ("price_below", "101", True),
+        ("price_below", "99", False),
+        ("day_move", "0.5", True),  # moved 1%
+        ("day_move", "2", False),
+    ],
+)
+def test_conditions(h: Harness, condition: str, threshold: str, fires: bool) -> None:
+    h.add(condition, threshold)
+    assert h.service.check(h.db) == (1 if fires else 0)
+
+
+def test_day_move_fires_on_drops_too(h: Harness) -> None:
+    original = h.env.provider.get_quote
+
+    def falling(symbol: str):  # type: ignore[no-untyped-def]
+        return original(symbol).model_copy(update={"change_percent": -3.2})
+
+    h.env.provider.get_quote = falling  # type: ignore[method-assign]
+    h.add("day_move", "3")
+    assert h.service.check(h.db) == 1
+    note = h.db.scalar(select(Notification))
+    assert note is not None and note.title == "AAPL is down 3.20% today"
+
+
+def test_an_alert_fires_once_and_can_be_rearmed(h: Harness) -> None:
+    alert_id = h.add("price_above", "95")
+    assert h.service.check(h.db) == 1
+    assert h.service.check(h.db) == 0  # switched off after firing
+    fired = h.service.list(h.db)[0]
+    assert (fired.active, fired.trigger_value) == (False, D("100.0000"))
+    assert fired.triggered_at == MARKET_OPEN
+
+    rearmed = h.service.update(h.db, alert_id, AlertUpdate(active=True))
+    assert (rearmed.active, rearmed.triggered_at) == (True, None)
+    assert h.service.check(h.db) == 1
+
+
+def test_notifications_describe_the_trigger(h: Harness) -> None:
+    h.add("price_above", "95")
+    h.service.check(h.db)
+    result = h.service.notifications(h.db)
+    assert result.unread == 1
+    note = result.items[0]
+    assert note.title == "AAPL is above $95.00"
+    assert note.message == "AAPL traded at $100.00, at or above your $95.00 alert."
+
+
+def test_no_alerts_outside_regular_hours(h: Harness) -> None:
+    h.add("price_above", "95")
+    h.env.clock.now = MARKET_CLOSED
+    assert h.service.check(h.db) == 0
+
+
+def test_alerts_need_a_quote_from_todays_session(h: Harness) -> None:
+    # Like order fills: yesterday's close must not fire an alert at the open.
+    h.add("price_above", "95")
+    h.env.provider.as_of = MARKET_OPEN - timedelta(days=3)
+    assert h.service.check(h.db) == 0
+    h.env.provider.as_of = MARKET_OPEN
+    h.env.provider.trade_time_known = False
+    assert h.service.check(h.db) == 0
+
+
+def test_mark_read_and_mark_all_read(h: Harness) -> None:
+    h.add("price_above", "95")
+    h.add("price_below", "105", symbol="MSFT")
+    h.service.check(h.db)
+    first = h.service.notifications(h.db).items[0]
+    assert h.service.mark_read(h.db, first.id).read_at == MARKET_OPEN
+    assert h.service.notifications(h.db).unread == 1
+    assert h.service.mark_all_read(h.db) == 1
+    assert h.service.notifications(h.db).unread == 0
+    with pytest.raises(NotFound):
+        h.service.mark_read(h.db, 999)
+
+
+def test_deleting_an_alert_keeps_its_notifications(h: Harness) -> None:
+    alert_id = h.add("price_above", "95")
+    h.service.check(h.db)
+    h.service.delete(h.db, alert_id)
+    note = h.db.scalar(select(Notification))
+    assert note is not None and note.alert_id is None
+    with pytest.raises(NotFound):
+        h.service.delete(h.db, alert_id)
+
+
+def test_update_threshold_and_switch_off(h: Harness) -> None:
+    alert_id = h.add("price_above", "150")
+    assert h.service.update(h.db, alert_id, AlertUpdate(threshold=D("99"))).threshold == D("99")
+    assert h.service.update(h.db, alert_id, AlertUpdate(active=False)).active is False
+    assert h.service.check(h.db) == 0
+    move = h.add("day_move", "5")
+    with pytest.raises(OrderRejected, match="percent"):
+        h.service.update(h.db, move, AlertUpdate(threshold=D("150")))
+
+
+def test_create_validation(h: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(SymbolNotFound):
+        h.add("price_above", "10", symbol="ZZZZ")
+    with pytest.raises(ValidationError):
+        AlertIn(symbol="AAPL", condition="day_move", threshold=D("150"))
+    with pytest.raises(ValidationError):
+        AlertIn(symbol="AAPL", condition="price_above", threshold=D("0"))
+    monkeypatch.setattr("app.services.alerts.MAX_ACTIVE", 1)
+    h.add("price_above", "10")
+    with pytest.raises(OrderRejected, match="at most 1"):
+        h.add("price_above", "20")
+
+
+def test_symbols_are_normalized_and_listed_active_first(h: Harness) -> None:
+    h.add("price_above", "95", symbol="brk-b")
+    h.service.check(h.db)
+    h.add("price_above", "500")
+    listed = h.service.list(h.db)
+    assert [(a.symbol, a.active) for a in listed] == [("AAPL", True), ("BRK.B", False)]
+
+
+def test_check_with_nothing_to_do(h: Harness) -> None:
+    assert h.service.check(h.db) == 0

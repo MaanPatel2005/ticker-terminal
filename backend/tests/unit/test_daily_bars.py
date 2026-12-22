@@ -129,3 +129,16 @@ def test_partial_results_are_returned_after_one_retry(monkeypatch: pytest.Monkey
         yfinance_provider.yf, "download", lambda tickers, **k: frame({"AAPL": [1.0, 2.0]})
     )
     assert list(YFinanceProvider().get_daily_bars(["AAPL", "GONE"], "5d")) == ["AAPL"]
+
+
+def test_split_only_adjustment_is_passed_to_yahoo(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[object] = []
+
+    def capture(tickers: list[str], **kwargs: Any) -> pd.DataFrame:
+        seen.append(kwargs["auto_adjust"])
+        return frame({t: [1.0, 2.0] for t in tickers})
+
+    monkeypatch.setattr(yfinance_provider.yf, "download", capture)
+    YFinanceProvider().get_daily_bars(["AAPL"], "5d")
+    YFinanceProvider().get_daily_bars(["AAPL"], "5d", dividend_adjusted=False)
+    assert seen == [True, False]
