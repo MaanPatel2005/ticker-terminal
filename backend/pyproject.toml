@@ -3,9 +3,14 @@
 [tool.ruff]
 line-length = 100
 target-version = "py313"
+extend-exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# conftest sets environment variables before importing the app, on purpose.
+"tests/conftest.py" = ["E402"]
 
 [tool.mypy]
 python_version = "3.13"
@@ -14,7 +19,7 @@ packages = ["app"]
 
 [[tool.mypy.overrides]]
 # These libraries ship without type information.
-module = ["yfinance.*", "pandas.*", "pandas_market_calendars.*"]
+module = ["yfinance.*", "pandas.*", "pandas_market_calendars.*", "apscheduler.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

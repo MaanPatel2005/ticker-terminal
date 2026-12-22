@@ -1,6 +1,7 @@
 """Application settings, loaded from environment variables and backend/.env."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -14,6 +15,11 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # Origins allowed to call the API from a browser (the Vite dev server).
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    # Database. SQLite file next to the backend by default; Postgres in Phase 7.
+    database_url: str = f"sqlite:///{Path(__file__).resolve().parents[2] / 'ticker_terminal.db'}"
+    # Background jobs (order matching). Tests turn this off.
+    enable_jobs: bool = True
 
     # API keys (used from Phase 1 / Phase 3). Never commit real values.
     finnhub_api_key: str = ""

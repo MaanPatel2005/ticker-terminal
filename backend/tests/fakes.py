@@ -134,3 +134,43 @@ class FakeCompanyProvider:
             )
             for i in range(limit)
         ]
+
+
+# ---------------------------------------------------------------- Phase 4
+from collections.abc import Iterator  # noqa: E402
+from datetime import timedelta  # noqa: E402
+
+from sqlalchemy import create_engine  # noqa: E402
+from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
+from sqlalchemy.pool import StaticPool  # noqa: E402
+
+from app.db.models import Base  # noqa: E402
+from app.db.session import seed  # noqa: E402
+
+MARKET_OPEN = FIXED_NOW  # Monday Jun 15, 2026, 12:00 PM ET
+MARKET_CLOSED = FIXED_NOW - timedelta(days=2)  # Saturday
+
+
+def memory_sessions() -> sessionmaker[Session]:
+    """A fresh in-memory database with the schema and seed data."""
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with factory() as db:
+        seed(db)
+    return factory
+
+
+class Clock:
+    def __init__(self, now: datetime = MARKET_OPEN) -> None:
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+def session_iter(factory: sessionmaker[Session]) -> Iterator[Session]:
+    with factory() as db:
+        yield db

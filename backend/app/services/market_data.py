@@ -55,6 +55,10 @@ class MarketDataService:
     def _first_success[T](self, call: Callable[[MarketDataProvider], T]) -> T:
         return first_success(self._providers, call)
 
+    def resolve(self, symbol: str) -> str:
+        """Canonical symbol (e.g. brk-b -> BRK.B). Raises SymbolNotFound if unsupported."""
+        return self._resolve(symbol)[0]
+
     # ---- quotes --------------------------------------------------------
     def quote(self, symbol: str) -> Quote:
         sym, name = self._resolve(symbol)

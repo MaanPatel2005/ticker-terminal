@@ -19,7 +19,7 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 | 1 | Search, quotes & charts | ✅ Done |
 | 2 | Company pages & news | ✅ Done |
 | 3 | Market overview & economic data | ✅ Done |
-| 4 | Paper trading & watchlists | ⏳ Next |
+| 4 | Paper trading & watchlists | 🚧 4a done (account, market orders, watchlists); 4b next |
 | 5 | Screener | |
 | 6 | Alerts | |
 | 7 | Scaling, Docker & hardening | |
@@ -27,7 +27,8 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 
 ## Tech stack
 
-- **Backend:** Python 3.13, FastAPI, Pydantic Settings, yfinance, pandas, httpx · pytest, respx, ruff, mypy
+- **Backend:** Python 3.13, FastAPI, Pydantic Settings, SQLAlchemy, Alembic, APScheduler, yfinance,
+  pandas, httpx · pytest, respx, ruff, mypy
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, TradingView
   Lightweight Charts, Lucide icons, IBM Plex · Vitest,
   React Testing Library, MSW, oxlint, Prettier
@@ -46,6 +47,10 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
   returns over 1D / 1W / 1M / YTD, and a heat map of all 503 stocks
 - **Economy page:** the Treasury yield curve (today, a month ago, a year ago) and the Fed funds
   rate, inflation, unemployment, GDP growth, 10-year yield, and 10Y–2Y spread with history
+- **Paper trading:** $100,000 of pretend money, market orders with a configurable commission,
+  positions with gains and losses, order and trade history, and account reset. Orders placed while
+  the market is closed fill at the next open
+- **Watchlists:** create, rename, and delete lists; add symbols from any stock page
 - **Market clock** in the top bar: open, pre-market, after hours, or closed, with a countdown
 - **Home market snapshot:** S&P 500 chart, the 11 sectors ranked by today's move, market news,
   popular tickers
@@ -67,6 +72,10 @@ pip install -r requirements-dev.txt
 cp .env.example .env            # optional: Finnhub key, SEC contact string, FRED key
 uvicorn app.main:app --reload
 ```
+
+On startup the API creates or upgrades its SQLite database (`backend/ticker_terminal.db`, git-ignored)
+with Alembic migrations. After changing `app/db/models.py`, create a migration with
+`alembic revision --autogenerate -m "describe the change"`.
 
 The API runs at http://localhost:8000 and its interactive docs at http://localhost:8000/docs.
 

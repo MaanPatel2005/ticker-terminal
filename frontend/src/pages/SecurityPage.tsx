@@ -5,6 +5,8 @@ import { FinancialsSection } from '../components/FinancialsSection'
 import { HelpTip } from '../components/HelpTip'
 import { NewsList } from '../components/NewsList'
 import { QuotePanel } from '../components/QuotePanel'
+import { TradePanel } from '../components/TradePanel'
+import { WatchlistMenu } from '../components/WatchlistMenu'
 import type { GlossaryTerm } from '../help/glossary'
 import { useNews, useProfile } from '../hooks/company'
 import { useQuote } from '../hooks/market'
@@ -29,9 +31,12 @@ export function SecurityPage() {
           showControls
           heading={
             q ? (
-              <h1 className="text-sm text-secondary">
-                <span className="font-medium text-text">{q.name ?? symbol}</span> · {symbol}
-              </h1>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-sm text-secondary">
+                  <span className="font-medium text-text">{q.name ?? symbol}</span> · {symbol}
+                </h1>
+                <WatchlistMenu symbol={q.symbol} />
+              </div>
             ) : (
               <h1 className="sr-only">{symbol}</h1>
             )
@@ -55,7 +60,8 @@ export function SecurityPage() {
       </div>
 
       {q && (
-        <aside className="lg:sticky lg:top-24 lg:self-start">
+        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+          <TradePanel symbol={q.symbol} price={q.price} />
           <section
             aria-labelledby="key-stats"
             className="rounded-2xl border border-hairline bg-card px-5 py-4"

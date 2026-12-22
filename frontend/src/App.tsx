@@ -1,16 +1,19 @@
 import { Route, Routes } from 'react-router'
 
-import { NAV_ITEMS, SETTINGS_ITEM } from './components/navItems'
+import { NAV_ITEMS } from './components/navItems'
 import { OfflineBanner } from './components/OfflineBanner'
 import { TopBar } from './components/TopBar'
 import { EconomyPage } from './pages/EconomyPage'
 import { HomePage } from './pages/HomePage'
 import { MarketPage } from './pages/MarketPage'
+import { PortfolioPage } from './pages/PortfolioPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { SecurityPage } from './pages/SecurityPage'
+import { SettingsPage } from './pages/SettingsPage'
+import { WatchlistsPage } from './pages/WatchlistsPage'
 
 /** Pages that exist; the rest of the nav shows a placeholder. */
-const BUILT = new Set(['/', '/market', '/economy'])
+const BUILT = new Set(['/', '/market', '/economy', '/portfolio', '/watchlists', '/settings'])
 
 export default function App() {
   return (
@@ -23,7 +26,10 @@ export default function App() {
           <Route path="/stocks/:symbol" element={<SecurityPage />} />
           <Route path="/market" element={<MarketPage />} />
           <Route path="/economy" element={<EconomyPage />} />
-          {[...NAV_ITEMS.filter((item) => !BUILT.has(item.path)), SETTINGS_ITEM].map((item) => (
+          <Route path="/portfolio" element={<PortfolioPage />} />
+          <Route path="/watchlists" element={<WatchlistsPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          {NAV_ITEMS.filter((item) => !BUILT.has(item.path)).map((item) => (
             <Route
               key={item.path}
               path={item.path}

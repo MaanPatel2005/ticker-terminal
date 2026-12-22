@@ -3,6 +3,7 @@ import { NewsList } from '../components/NewsList'
 import { QuoteList } from '../components/QuoteList'
 import { QuotePanel } from '../components/QuotePanel'
 import { useNews } from '../hooks/company'
+import { useWatchlists } from '../hooks/trading'
 import { useQuotes } from '../hooks/market'
 
 const POPULAR = ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA', 'QQQ']
@@ -26,6 +27,9 @@ export function HomePage() {
   const popular = useQuotes(POPULAR)
   const sectors = useQuotes(Object.keys(SECTORS))
   const news = useNews(null, 8)
+  const watchlists = useWatchlists()
+  const firstList = watchlists.data?.[0]
+  const watched = useQuotes(firstList?.symbols ?? [])
   const sortedSectors = [...(sectors.data ?? [])].sort(
     (a, b) => b.change_percent - a.change_percent,
   )
@@ -69,7 +73,24 @@ export function HomePage() {
         </section>
       </div>
 
-      <aside className="lg:sticky lg:top-24 lg:self-start">
+      <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+        {firstList && firstList.symbols.length > 0 && (
+          <section
+            aria-labelledby="home-watchlist"
+            className="rounded-2xl border border-hairline bg-card px-5 py-4"
+          >
+            <h2 id="home-watchlist" className="text-[15px] font-medium">
+              {firstList.name}
+            </h2>
+            <div className="mt-2">
+              {watched.data?.length ? (
+                <QuoteList quotes={watched.data} />
+              ) : (
+                <ListPlaceholder rows={firstList.symbols.length} failed={watched.isError} />
+              )}
+            </div>
+          </section>
+        )}
         <section
           aria-labelledby="popular"
           className="rounded-2xl border border-hairline bg-card px-5 py-4"

@@ -305,6 +305,65 @@ export const GLOSSARY = {
     what: 'The interest rate the US government pays to borrow for 10 years.',
     why: 'A benchmark for mortgages and corporate loans, and a key input when investors value stocks. Rising yields make stocks comparatively less attractive.',
   },
+  paper_trading: {
+    title: 'Paper trading',
+    what: 'Practice trading with pretend money and real (delayed) prices. Nothing you do here buys or sells real shares.',
+    why: 'You can learn how orders, fees, and gains and losses work without risking anything.',
+    watch: 'Real trading adds emotions, taxes, and fills that can differ from the quoted price.',
+  },
+  market_order: {
+    title: 'Market order',
+    what: 'An order to buy or sell right away at the best available price.',
+    why: 'It is the simplest order and almost always fills.',
+    watch:
+      'You do not control the exact price. Here, orders placed while the market is closed wait and fill at the next open, which can be far from today’s close.',
+  },
+  buying_power: {
+    title: 'Buying power',
+    what: 'The cash you can use for new buys.',
+    how: 'Cash minus the estimated cost of buy orders that are still waiting to fill.',
+    why: 'Keeps you from spending the same cash twice on queued orders.',
+  },
+  commission: {
+    title: 'Commission',
+    what: 'A fee charged on each order that fills. Change it in Settings.',
+    why: 'Fees eat into returns, especially for small or frequent trades. Many brokers charge $0 today, but fees and spreads still exist elsewhere.',
+  },
+  account_value: {
+    title: 'Account value',
+    what: 'Everything the account is worth right now.',
+    how: 'Cash + the current market value of all positions.',
+    why: 'The number to compare with your starting cash to see how you are doing.',
+  },
+  total_return: {
+    title: 'Total return',
+    what: 'How much the account has gained or lost since you started or last reset.',
+    how: 'Account value − starting cash, and that as a percent of starting cash.',
+    why: 'The overall scorecard. Compare it with what the S&P 500 did over the same time.',
+  },
+  avg_cost: {
+    title: 'Average cost',
+    what: 'The average price you paid per share, across every buy.',
+    how: 'Total spent on shares (excluding commissions) ÷ shares bought.',
+    why: 'Your break-even price. Above it you have a gain, below it a loss.',
+  },
+  unrealized_pnl: {
+    title: 'Unrealized gain/loss',
+    what: 'The gain or loss on shares you still own, if you sold them at today’s price.',
+    how: '(Current price − average cost) × shares.',
+    why: 'It is a paper gain until you sell, so it can still change.',
+  },
+  realized_pnl: {
+    title: 'Realized gain/loss',
+    what: 'The gain or loss locked in by selling shares, after commissions.',
+    how: '(Sell price − average cost) × shares sold − commission.',
+    why: 'Realized gains are what taxes apply to in a real account.',
+  },
+  order_status: {
+    title: 'Order status',
+    what: 'Pending: waiting to fill (for example until the market opens). Filled: done. Cancelled: you stopped it. Rejected: it could not fill, for example not enough cash.',
+    why: 'Checking your orders tells you what actually happened, which can differ from what you asked for.',
+  },
 } satisfies Record<string, GlossaryEntry>
 
 export type GlossaryTerm = keyof typeof GLOSSARY
