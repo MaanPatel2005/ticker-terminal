@@ -7,17 +7,14 @@ import { server } from '../test/server'
 import { BackendStatus } from './BackendStatus'
 
 describe('BackendStatus', () => {
-  it('shows the API version when the backend is healthy', async () => {
+  it('reports a connected API', async () => {
     renderWithProviders(<BackendStatus />)
-
-    expect(await screen.findByText('API v0.0.1')).toBeInTheDocument()
+    expect(await screen.findByText('API connected (v0.1.0)')).toBeInTheDocument()
   })
 
-  it('shows offline when the backend errors', async () => {
+  it('reports an offline API', async () => {
     server.use(http.get('/api/health', () => new HttpResponse(null, { status: 500 })))
-
     renderWithProviders(<BackendStatus />)
-
     expect(await screen.findByText('Backend offline')).toBeInTheDocument()
   })
 })

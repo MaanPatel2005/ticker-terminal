@@ -1,0 +1,27 @@
+import { screen, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import { renderWithProviders } from '../test/render'
+import { HomePage } from './HomePage'
+
+describe('HomePage', () => {
+  it('shows the S&P 500 snapshot, ranked sectors and popular tickers', async () => {
+    renderWithProviders(<HomePage />)
+
+    expect(await screen.findByText(/S&P 500 · SPY/)).toBeInTheDocument()
+    expect(await screen.findByTestId('price-chart')).toBeInTheDocument()
+
+    const sectors = screen.getByRole('region', { name: /Sectors today/ })
+    const rows = await within(sectors).findAllByRole('link')
+    expect(rows).toHaveLength(11)
+    // The fake API gives XLC the biggest gain (+4.00%) and XLRE the biggest loss.
+    expect(rows[0]).toHaveTextContent('Communication services')
+    expect(rows[0]).toHaveTextContent('+4.00%')
+    expect(rows[10]).toHaveTextContent('Real estate')
+    expect(rows[10]).toHaveTextContent('\u22124.50%')
+
+    const popular = screen.getByRole('region', { name: 'Popular' })
+    expect(await within(popular).findByText('NVDA')).toBeInTheDocument()
+    expect(within(popular).getAllByRole('link')).toHaveLength(8)
+  })
+})

@@ -1,0 +1,62 @@
+"""Finnhub (free tier: 60 calls/minute). Used as a fallback for quotes.
+
+The API key is sent in a header, not the URL, so it never shows up in logs.
+Historical candles are a paid feature, so get_history always raises.
+"""
+
+from datetime import UTC, datetime
+
+import httpx
+
+from app.providers.base import ProviderError
+from app.schemas.market import Bar, Quote
+
+BASE_URL = "https://finnhub.io/api/v1"
+
+
+class FinnhubProvider:
+    name = "finnhub"
+
+    def __init__(self, api_key: str, client: httpx.Client | None = None) -> None:
+        self._client = client or httpx.Client(base_url=BASE_URL, timeout=5.0)
+        self._headers = {"X-Finnhub-Token": api_key}
+
+    def get_quote(self, symbol: str) -> Quote:
+        try:
+            response = self._client.get("/quote", params={"symbol": symbol}, headers=self._headers)
+        except httpx.HTTPError as exc:
+            raise ProviderError(f"finnhub request failed: {exc}") from exc
+
+        if response.status_code == 429:
+            raise ProviderError("finnhub rate limit reached")
+        if response.status_code != 200:
+            raise ProviderError(f"finnhub returned HTTP {response.status_code}")
+
+        data = response.json()
+        price = data.get("c") or 0
+        if not price:
+            raise ProviderError(f"finnhub returned no price for {symbol}")
+
+        timestamp = data.get("t")
+        return Quote(
+            symbol=symbol,
+            price=price,
+            change=data.get("d") or 0.0,
+            change_percent=data.get("dp") or 0.0,
+            previous_close=data.get("pc"),
+            open=data.get("o"),
+            day_high=data.get("h"),
+            day_low=data.get("l"),
+            as_of=datetime.fromtimestamp(timestamp, UTC) if timestamp else datetime.now(UTC),
+            source=self.name,
+        )
+
+    def get_history(
+        self,
+        symbol: str,
+        interval: str,
+        *,
+        period: str | None = None,
+        start: datetime | None = None,
+    ) -> list[Bar]:
+        raise ProviderError("finnhub candles require a paid plan")

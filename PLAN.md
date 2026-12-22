@@ -7,7 +7,7 @@
 |---|---|
 | **Owner / PM** | You |
 | **Developer** | Claude |
-| **Status** | Phase 0 complete — Phase 1 next |
+| **Status** | Phase 1 complete — Phase 2 next |
 | **Last updated** | 2026-12-21 |
 
 ---
@@ -54,6 +54,9 @@
 | D19 | Name | **Ticker Terminal** | Original name, not a trademark |
 | D20 | License | MIT | Standard permissive license for a public portfolio repo |
 | D21 | Frontend lint | oxlint + Prettier (Vite's current default) instead of ESLint | Faster, less config |
+| D22 | Visual direction | Set with the `unslop` design skill (see §6.12) | Avoid a generic, AI-template look |
+| D23 | Symbol universe in Phase 1 | Only symbols in `backend/data/symbols.csv` (S&P 500 + 38 ETFs); others return 404 without an API call | Protects free rate limits; clear errors |
+| D24 | History provider | yfinance only (Finnhub candles are a paid feature); Finnhub is the quote fallback when a key is set | Free tiers |
 
 ---
 
@@ -265,14 +268,21 @@ ticker-terminal/
 - Covers: every key stat, every indicator, order types, short selling, margin, P&L terms, economic series, screener fields.
 
 ### 6.12 Look & feel
-Clean, high-readability design in the spirit of modern retail brokerage apps, with Ticker Terminal's own branding (teal accent, own logo):
-- **Light and dark themes** with a toggle (follows the OS setting until you choose; choice is remembered).
-- **Top navigation bar:** logo, ticker search, page links, backend status, theme toggle, settings gear.
-- **One centered content column** (max ~1280px) with generous white space and few borders.
-- **Hero numbers:** the key figure (account value, stock price) is large and bold, with the change underneath in green/red.
-- **Chart + range pills** (1D · 1W · 1M · 3M · YTD · 1Y · ALL) as the main element of Home and Security pages.
-- **Right rail** for secondary info (watchlist, key stats), sticky on wide screens.
-- Tabular figures so numbers line up; green/red for up/down with a color-blind-friendly option (later).
+Direction (set with the `unslop` design skill, approved 2026-12-21):
+- **Character:** exact, unhurried, instructive.
+- **World:** the stock tables of a newspaper's financial pages and the ticker tape.
+- **Moments:** the main price chart (hovering updates the big price) and the price itself, set large.
+- **Signature:** a mono time stamp on every live figure, e.g. `Dec 21, 4:00 PM ET · delayed`, using the last trade time.
+
+Rules:
+- Graphite neutral ramp in light and dark themes; three text roles (primary, secondary, muted); hairline borders.
+- One teal accent, used only for selection and focus. Green/red only mean up/down.
+- IBM Plex Sans (interface) + IBM Plex Mono (stamps, axis labels, meta), weights 400–500, bundled locally.
+- Lucide icons at 16–18px, stroke 1.5.
+- Radius by size: 6 small buttons, 8 inputs, 12–16 cards. No full pills.
+- Top bar: logo (flat OHLC-bar glyph + wordmark), search with `/` shortcut, text nav with an underline on the active page, status dot, theme toggle, settings.
+- Content up to 1440px wide: main column + 320px right rail.
+- Motion: color changes only, one easing curve, popovers fade and rise 4px.
 
 ---
 

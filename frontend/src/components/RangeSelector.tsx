@@ -5,10 +5,10 @@ interface Props {
   onChange: (range: Range) => void
 }
 
-/** Row of time-range buttons that sits under a chart. */
+/** Row of time-range buttons under a chart. The selected range is the one accented item. */
 export function RangeSelector({ value, onChange }: Props) {
   return (
-    <div role="group" aria-label="Chart range" className="flex gap-1 border-b border-border pb-3">
+    <div role="group" aria-label="Chart range" className="flex gap-1">
       {RANGES.map((range) => {
         const active = range === value
         return (
@@ -17,10 +17,8 @@ export function RangeSelector({ value, onChange }: Props) {
             type="button"
             aria-pressed={active}
             onClick={() => onChange(range)}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-              active
-                ? 'bg-accent text-accent-contrast'
-                : 'text-muted hover:bg-surface-hover hover:text-text'
+            className={`h-8 rounded-md px-3 font-mono text-xs transition-colors duration-150 ease-soft ${
+              active ? 'bg-raised text-accent' : 'text-secondary hover:bg-raised hover:text-text'
             }`}
           >
             {range}

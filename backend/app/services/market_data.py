@@ -1,0 +1,131 @@
+"""Market data use cases: quotes and price history with indicators.
+
+Responsibilities:
+- try providers in order (primary first, then fallbacks)
+- cache results with a TTL that suits each kind of data
+- attach indicator series to history
+"""
+
+import logging
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+
+import pandas as pd
+
+from app.core.cache import TTLCache
+from app.providers.base import MarketDataProvider, ProviderError
+from app.schemas.market import Bar, History, Point, Quote
+from app.services import indicators
+from app.services.ranges import RANGES, visible_start
+from app.services.symbols import SymbolDirectory
+
+logger = logging.getLogger(__name__)
+
+QUOTE_TTL = 30
+
+
+class SymbolNotFound(Exception):
+    """The symbol is not in the supported universe."""
+
+
+class MarketDataService:
+    def __init__(
+        self,
+        providers: list[MarketDataProvider],
+        symbols: SymbolDirectory,
+        cache: TTLCache | None = None,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        if not providers:
+            raise ValueError("at least one provider is required")
+        self._providers = providers
+        self._symbols = symbols
+        self._cache = cache or TTLCache()
+        self._clock = clock
+
+    # ---- helpers -------------------------------------------------------
+    def _resolve(self, symbol: str) -> tuple[str, str]:
+        info = self._symbols.get(symbol)
+        if info is None:
+            raise SymbolNotFound(symbol)
+        return info.symbol, info.name
+
+    def _first_success[T](self, call: Callable[[MarketDataProvider], T]) -> T:
+        errors: list[str] = []
+        for provider in self._providers:
+            try:
+                return call(provider)
+            except ProviderError as exc:
+                logger.warning("%s failed: %s", provider.name, exc)
+                errors.append(f"{provider.name}: {exc}")
+        raise ProviderError("; ".join(errors))
+
+    # ---- quotes --------------------------------------------------------
+    def quote(self, symbol: str) -> Quote:
+        sym, name = self._resolve(symbol)
+        quote, stale = self._cache.get_or_fetch(
+            ("quote", sym),
+            QUOTE_TTL,
+            lambda: self._first_success(lambda p: p.get_quote(sym)),
+            fallback_on=(ProviderError,),
+        )
+        return quote.model_copy(update={"name": name, "stale": stale})
+
+    def quotes(self, symbols: list[str]) -> list[Quote]:
+        """Fetch several quotes in parallel; unknown or failing symbols are skipped."""
+
+        def safe(sym: str) -> Quote | None:
+            try:
+                return self.quote(sym)
+            except (SymbolNotFound, ProviderError):
+                return None
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(safe, symbols))
+        return [q for q in results if q is not None]
+
+    # ---- history -------------------------------------------------------
+    def history(self, symbol: str, range_: str, indicator_names: list[str]) -> History:
+        sym, _ = self._resolve(symbol)
+        spec = RANGES[range_]
+        start = visible_start(spec, self._clock())
+        fetch_start = start - timedelta(days=spec.warmup_days) if start else None
+
+        def fetch() -> tuple[list[Bar], str]:
+            return self._first_success(
+                lambda p: (
+                    p.get_history(sym, spec.interval, period=spec.period, start=fetch_start),
+                    p.name,
+                )
+            )
+
+        (bars, source), stale = self._cache.get_or_fetch(
+            ("history", sym, range_), spec.ttl, fetch, fallback_on=(ProviderError,)
+        )
+
+        series: dict[str, list[Point]] = {}
+        if bars:
+            close = pd.Series([b.close for b in bars], index=[b.time for b in bars], dtype=float)
+            for name, values in indicators.compute(close, indicator_names).items():
+                series[name] = [
+                    Point(time=int(t), value=round(float(v), 4))
+                    for t, v in values.items()
+                    if pd.notna(v)
+                ]
+
+        # Drop warm-up bars (and indicator points) before the visible range.
+        if start is not None:
+            cutoff = int(start.timestamp())
+            bars = [b for b in bars if b.time >= cutoff]
+            series = {k: [p for p in pts if p.time >= cutoff] for k, pts in series.items()}
+
+        return History(
+            symbol=sym,
+            range=range_,
+            interval=spec.interval,
+            bars=bars,
+            indicators=series,
+            source=source,
+            stale=stale,
+        )
