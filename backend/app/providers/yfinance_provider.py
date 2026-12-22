@@ -50,7 +50,9 @@ class YFinanceProvider:
             ticker = yf.Ticker(to_yahoo_symbol(symbol))
             info = ticker.fast_info
             price = _num(info.get("lastPrice"))
-            prev = _num(info.get("previousClose"))
+            # Regular-session close from daily bars. "previousClose" is built from
+            # hourly bars that include after-hours trades, so it is only a fallback.
+            prev = _num(info.get("regularMarketPreviousClose")) or _num(info.get("previousClose"))
             volume = _num(info.get("lastVolume"))
             open_ = _num(info.get("open"))
             day_high = _num(info.get("dayHigh"))
@@ -102,7 +104,7 @@ class YFinanceProvider:
             raise ValueError("pass period or start")
 
         try:
-            df = yf.Ticker(to_yahoo_symbol(symbol)).history(**kwargs)
+            df = yf.Ticker(to_yahoo_symbol(symbol)).history(raise_errors=True, **kwargs)
         except Exception as exc:
             raise ProviderError(f"yfinance history failed for {symbol}: {exc}") from exc
 
@@ -121,4 +123,8 @@ class YFinanceProvider:
                     volume=int(_num(row.get("Volume")) or 0),
                 )
             )
+        # Every supported symbol has history, so an empty answer means Yahoo failed
+        # quietly. Raising lets the cache keep serving the last good chart.
+        if not bars:
+            raise ProviderError(f"yfinance returned no bars for {symbol}")
         return bars

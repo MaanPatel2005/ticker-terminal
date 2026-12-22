@@ -36,7 +36,7 @@ class FakeProvider:
         self.name = name
         self.price = price
         self.fail = fail
-        self.bars: list[Bar] = make_bars([10, 11, 12], int(FIXED_NOW.timestamp()) - 3 * 86400)
+        self.bars: list[Bar] = make_bars([10, 11, 12], int(FIXED_NOW.timestamp()) - 900, step=300)
         self.quote_calls: list[str] = []
         self.history_calls: list[dict[str, object]] = []
 

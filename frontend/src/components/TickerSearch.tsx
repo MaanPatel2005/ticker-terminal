@@ -43,13 +43,13 @@ export function TickerSearch() {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setOpen(true)
-      setActive((i) => Math.min(i + 1, results.length - 1))
+      setActive((i) => Math.max(0, Math.min(i + 1, results.length - 1)))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setActive((i) => Math.max(i - 1, 0))
     } else if (e.key === 'Enter' && results.length > 0) {
       e.preventDefault()
-      choose(results[Math.min(active, results.length - 1)])
+      choose(results[Math.max(0, Math.min(active, results.length - 1))])
     } else if (e.key === 'Escape') {
       setOpen(false)
       inputRef.current?.blur()

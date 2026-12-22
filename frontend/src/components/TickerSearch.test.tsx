@@ -45,6 +45,17 @@ describe('TickerSearch', () => {
     expect(screen.getByTestId('path')).toHaveTextContent('/stocks/SPY')
   })
 
+  it('keeps a valid selection when Down is pressed before results arrive', async () => {
+    // Regression: the selection went to -1 and Enter then threw.
+    setup()
+    const box = screen.getByRole('combobox')
+    await userEvent.type(box, 'a{ArrowDown}') // results are still debouncing here
+    await screen.findAllByRole('option')
+
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByTestId('path')).toHaveTextContent('/stocks/AAPL')
+  })
+
   it('focuses with the / shortcut', async () => {
     setup()
     await userEvent.keyboard('/')

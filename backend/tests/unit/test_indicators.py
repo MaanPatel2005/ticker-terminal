@@ -15,10 +15,35 @@ def test_sma() -> None:
     assert values(indicators.sma(close, 3)) == [None, None, 2.0, 3.0, 4.0]
 
 
-def test_ema_matches_hand_calculation() -> None:
-    # span 3 -> alpha 0.5: 1 -> 1.5 -> 2.25 -> 3.125
-    close = pd.Series([1.0, 2, 3, 4])
-    assert values(indicators.ema(close, 3)) == [None, None, 2.25, 3.125]
+def test_ema_is_seeded_with_the_sma() -> None:
+    # span 3 -> alpha 0.5. Seed = SMA(1, 2, 3) = 2, then 4 * 0.5 + 2 * 0.5 = 3, then 4
+    close = pd.Series([1.0, 2, 3, 4, 5])
+    assert values(indicators.ema(close, 3)) == [None, None, 2.0, 3.0, 4.0]
+
+
+def test_ema_skips_leading_gaps() -> None:
+    close = pd.Series([float("nan"), float("nan"), 1.0, 2, 3, 4])
+    assert values(indicators.ema(close, 3)) == [None, None, None, None, 2.0, 3.0]
+
+
+def test_rsi_seeds_with_simple_averages_like_wilder() -> None:
+    # Regression from code review: 14 moves alternating +1/-1 starting with +1.
+    # Average gain = average loss = 0.5, so Wilder's first RSI is exactly 50.
+    closes = [10.0]
+    for i in range(14):
+        closes.append(closes[-1] + (1 if i % 2 == 0 else -1))
+    result = indicators.rsi(pd.Series(closes), 14)
+    assert result.iloc[14] == pytest.approx(50.0)
+
+    # One more +2 move: gain = (0.5 * 13 + 2) / 14, loss = 0.5 * 13 / 14
+    closes.append(closes[-1] + 2)
+    result = indicators.rsi(pd.Series(closes), 14)
+    avg_gain, avg_loss = (0.5 * 13 + 2) / 14, (0.5 * 13) / 14
+    assert result.iloc[15] == pytest.approx(100 - 100 / (1 + avg_gain / avg_loss))
+
+
+def test_rsi_is_50_for_flat_prices() -> None:
+    assert (indicators.rsi(pd.Series([5.0] * 20), 14).dropna() == 50).all()
 
 
 def test_rsi_is_100_when_price_only_rises() -> None:

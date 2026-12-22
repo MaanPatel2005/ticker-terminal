@@ -51,7 +51,7 @@ export function HomePage() {
             {sortedSectors.length ? (
               <QuoteList quotes={sortedSectors} labels={SECTORS} showBars />
             ) : (
-              <ListPlaceholder rows={11} failed={sectors.isError} />
+              <ListPlaceholder rows={11} failed={sectors.isError || sectors.isSuccess} />
             )}
           </div>
         </section>
@@ -69,7 +69,10 @@ export function HomePage() {
             {popular.data?.length ? (
               <QuoteList quotes={popular.data} />
             ) : (
-              <ListPlaceholder rows={POPULAR.length} failed={popular.isError} />
+              <ListPlaceholder
+                rows={POPULAR.length}
+                failed={popular.isError || popular.isSuccess}
+              />
             )}
           </div>
         </section>
@@ -78,6 +81,7 @@ export function HomePage() {
   )
 }
 
+/** Loading rows, or a message once the request has finished without quotes. */
 function ListPlaceholder({ rows, failed }: { rows: number; failed: boolean }) {
   if (failed) return <p className="py-4 text-sm text-muted">Quotes are unavailable right now</p>
   return (
