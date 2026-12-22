@@ -1,8 +1,10 @@
+import { useLiveStatus } from '../hooks/live'
 import { useHealth } from '../hooks/useHealth'
 
 /** Quiet dot: green when the API answers, red when it does not. */
 export function BackendStatus() {
   const { data, isPending, isError } = useHealth()
+  const live = useLiveStatus()
 
   let dot = 'bg-muted'
   let label = 'Connecting to API'
@@ -11,7 +13,7 @@ export function BackendStatus() {
     label = 'Backend offline'
   } else if (!isPending && data.status === 'ok') {
     dot = 'bg-up'
-    label = `API connected (v${data.version})`
+    label = `API connected (v${data.version})` + (live === 'open' ? ' · live updates on' : '')
   }
 
   return (

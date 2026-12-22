@@ -12,12 +12,13 @@ matter how slow the data sources are. The build runs in a background thread.
 import logging
 import threading
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import asc, delete, desc, func, select
+from sqlalchemy import asc, delete, desc, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.db.models import SavedScreen, ScreenerRow
+from app.db.models import JobStatus, SavedScreen, ScreenerRow
 from app.providers.base import ProviderError, ScreenerDataProvider
 from app.schemas.market import Bar
 from app.schemas.screener import (
@@ -40,6 +41,9 @@ logger = logging.getLogger(__name__)
 PERIODS = {"change_1d": 1, "change_1w": 5, "change_1m": 21, "change_3m": 63, "change_1y": 252}
 YEAR = 252  # trading days in a year (52-week range)
 QUARTER = 63  # trading days in three months (average volume fallback)
+JOB = "screener"
+# A build normally takes about a minute; a claim this old means it crashed.
+STALE_CLAIM = timedelta(minutes=30)
 FUNDAMENTAL_FIELDS = (
     "market_cap",
     "pe_ratio",
@@ -97,36 +101,65 @@ class ScreenerService:
 
     # ---- building -----------------------------------------------------
     def refresh(self) -> bool:
-        """Start a rebuild in the background. Returns False if one is already running."""
-        with self._state_lock:
-            if self._building:
-                return False
-            self._building = True
+        """Start a rebuild in the background. Returns False if one is already running
+        (in this process or another: the claim lives in the database)."""
+        if not self._claim():
+            return False
         self._run(self._build_safely)
         return True
 
     def refresh_if_stale(self, max_age_hours: float = 20) -> bool:
         """Rebuild if the last build failed, or the data is missing or older than
         `max_age_hours`. Runs hourly, so a failed build is retried within the hour."""
-        if self._last_error is not None:
-            return self.refresh()
         with self._sessions() as db:
+            job = db.get(JobStatus, JOB)
+            failed = job is not None and job.last_error is not None
             as_of = db.scalar(select(func.max(ScreenerRow.as_of)))
+        if failed:
+            return self.refresh()
         if as_of is not None and (self._clock() - as_of).total_seconds() < max_age_hours * 3600:
             return False
         return self.refresh()
+
+    def _claim(self) -> bool:
+        """Mark the build as running, unless another one is (a claim older than
+        STALE_CLAIM is treated as a crashed build and can be taken over)."""
+        now = self._clock()
+        with self._sessions() as db:
+            if db.get(JobStatus, JOB) is None:
+                db.add(JobStatus(name=JOB, running=False))
+                try:
+                    db.commit()
+                except IntegrityError:
+                    db.rollback()  # another process created it first
+            claimed = db.execute(
+                update(JobStatus)
+                .where(
+                    JobStatus.name == JOB,
+                    or_(JobStatus.running.is_(False), JobStatus.started_at < now - STALE_CLAIM),
+                )
+                .values(running=True, started_at=now)
+            )
+            db.commit()
+            return getattr(claimed, "rowcount", 0) == 1
+
+    def _finish(self, error: str | None) -> None:
+        with self._sessions() as db:
+            db.execute(
+                update(JobStatus)
+                .where(JobStatus.name == JOB)
+                .values(running=False, finished_at=self._clock(), last_error=error)
+            )
+            db.commit()
 
     def _build_safely(self) -> None:
         try:
             count = self.build()
             logger.info("Screener rebuilt: %d stocks", count)
-            self._last_error = None
+            self._finish(None)
         except Exception as exc:
             logger.exception("Screener build failed")
-            self._last_error = str(exc) or type(exc).__name__
-        finally:
-            with self._state_lock:
-                self._building = False
+            self._finish((str(exc) or type(exc).__name__)[:300])
 
     def build(self) -> int:
         """Download data and replace the screener table. Returns the number of rows."""
@@ -210,8 +243,18 @@ class ScreenerService:
 
     def status(self, db: Session) -> ScreenerStatus:
         as_of, count = db.execute(select(func.max(ScreenerRow.as_of), func.count())).one()
+        job = db.get(JobStatus, JOB)
+        building = bool(
+            job
+            and job.running
+            and job.started_at is not None
+            and self._clock() - job.started_at < STALE_CLAIM
+        )
         return ScreenerStatus(
-            as_of=as_of, count=count, building=self._building, last_error=self._last_error
+            as_of=as_of,
+            count=count,
+            building=building,
+            last_error=job.last_error if job else None,
         )
 
     # ---- querying -----------------------------------------------------

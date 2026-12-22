@@ -39,6 +39,7 @@ from typing import Literal
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.core.events import EventBus
 from app.core.locks import ProcessLock
 from app.db.models import Account, EquitySnapshot, Order, Position, Transaction
 from app.providers.base import ProviderError
@@ -104,11 +105,18 @@ class TradingService:
         market: MarketDataService,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         lock: ProcessLock | None = None,
+        events: EventBus | None = None,
     ) -> None:
         self._market = market
         self._clock = clock
+        self._events = events
         # Cross-process on Postgres (API and worker), a plain thread lock otherwise.
         self._lock = lock or ProcessLock()
+
+    def _changed(self) -> None:
+        """Tell open browsers the account changed (fills, resets), after the commit."""
+        if self._events is not None:
+            self._events.publish({"type": "account_changed"})
 
     @property
     def lock(self) -> ProcessLock:
@@ -140,7 +148,8 @@ class TradingService:
             account.cash = account.starting_cash = money(starting_cash)
             account.reset_at = self._clock()
             db.commit()
-            return account
+        self._changed()
+        return account
 
     # ---- orders -------------------------------------------------------
     def place_order(self, db: Session, request: OrderIn) -> Order:
@@ -185,7 +194,8 @@ class TradingService:
                     )
                 db.add(order)
             db.commit()
-            return order
+        self._changed()
+        return order
 
     def cancel(self, db: Session, order_id: int) -> Order:
         with self._lock:
@@ -230,6 +240,8 @@ class TradingService:
                 self._fill(db, order, price)
                 db.commit()
                 filled += order.status == "filled"
+        if filled:
+            self._changed()
         return filled
 
     # ---- portfolio ----------------------------------------------------

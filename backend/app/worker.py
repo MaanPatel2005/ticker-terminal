@@ -29,7 +29,7 @@ logger = logging.getLogger("app.worker")
 
 def run(stop: threading.Event | None = None) -> None:
     """Start the scheduler and block until `stop` is set (or SIGTERM/SIGINT arrives)."""
-    configure_logging(get_settings().log_level)
+    configure_logging(get_settings().log_level, get_settings().log_format)
     stop = stop or threading.Event()
     with get_session_factory()() as db:
         seed(db)  # harmless if the API already did it

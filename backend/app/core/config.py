@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -13,6 +14,8 @@ class Settings(BaseSettings):
     version: str = "0.1.0"
     environment: str = "development"
     log_level: str = "INFO"
+    # "text" for a terminal, "json" (one object per line) for log tools; Docker uses json.
+    log_format: Literal["text", "json"] = "text"
     # Origins allowed to call the API from a browser (the Vite dev server).
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
@@ -23,6 +26,9 @@ class Settings(BaseSettings):
     enable_jobs: bool = True
     # Shared cache. Empty: each process keeps its own in-memory cache.
     redis_url: str = ""
+    # "live" uses Yahoo/Finnhub/SEC/FRED; "fake" uses made-up data with no network
+    # (end-to-end tests and offline demos).
+    data_provider: Literal["live", "fake"] = "live"
 
     # API keys (used from Phase 1 / Phase 3). Never commit real values.
     finnhub_api_key: str = ""

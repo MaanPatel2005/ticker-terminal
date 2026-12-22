@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 
 interface Props {
   title: string
@@ -10,7 +11,13 @@ interface Props {
   danger?: boolean
 }
 
-/** A small modal for confirming an action. Escape or the backdrop cancels. */
+/**
+ * A small modal for confirming an action. Escape or the backdrop cancels.
+ *
+ * Rendered into document.body: callers such as the trade panel sit inside a
+ * sticky sidebar, which makes its own stacking context, so a fixed overlay
+ * there would paint under the price chart and lose its clicks.
+ */
 export function ConfirmDialog({
   title,
   children,
@@ -29,7 +36,7 @@ export function ConfirmDialog({
     return () => document.removeEventListener('keydown', onKey)
   }, [onCancel])
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-40 grid place-items-center bg-black/40 p-4"
       onMouseDown={onCancel}
@@ -64,6 +71,7 @@ export function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

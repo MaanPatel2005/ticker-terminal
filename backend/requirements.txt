@@ -11,3 +11,4 @@ alembic==1.*
 apscheduler==3.*
 psycopg[binary]==3.*
 redis==5.*
+prometheus-client==0.*

@@ -298,3 +298,42 @@ def test_a_failed_build_is_retried_hourly_even_with_fresh_data(h: Harness) -> No
     h.tasks.pop()()
     with h.factory() as db:
         assert h.service.status(db).last_error is None
+
+
+# ---------------------------------------------------------------- review of PR #12
+def test_build_status_is_shared_between_processes(h: Harness) -> None:
+    # Regression: the worker's build was invisible to the API, whose Refresh
+    # button then started a second full download.
+    worker = ScreenerService(
+        [h.data], directory(), h.factory, clock=lambda: h.now, run_in_background=h.tasks.append
+    )
+    api = h.service  # same database, different service instance (another process)
+    assert worker.refresh() is True
+    assert api.refresh() is False  # sees the worker's claim
+    with h.factory() as db:
+        assert api.status(db).building is True
+    h.tasks.pop()()  # the worker's build finishes
+    with h.factory() as db:
+        assert api.status(db).building is False
+    assert api.refresh() is True
+
+
+def test_build_errors_are_visible_to_every_process(h: Harness) -> None:
+    worker = ScreenerService(
+        [h.data], directory(), h.factory, clock=lambda: h.now, run_in_background=h.tasks.append
+    )
+    h.data.fail_bars = True
+    worker.refresh()
+    h.tasks.pop()()
+    with h.factory() as db:
+        assert "down" in (h.service.status(db).last_error or "")
+
+
+def test_a_crashed_build_does_not_block_forever(h: Harness) -> None:
+    assert h.service.refresh() is True
+    h.tasks.clear()  # the process died mid-build: never finishes
+    assert h.service.refresh() is False
+    h.now = FIXED_NOW + timedelta(minutes=31)
+    with h.factory() as db:
+        assert h.service.status(db).building is False
+    assert h.service.refresh() is True

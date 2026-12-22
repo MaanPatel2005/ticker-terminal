@@ -7,7 +7,7 @@
 |---|---|
 | **Owner / PM** | You |
 | **Developer** | Claude |
-| **Status** | Phase 7a complete — Phase 7b next |
+| **Status** | Phase 7 complete — Phase 8 next |
 | **Last updated** | 2026-12-21 |
 
 ---
@@ -88,6 +88,11 @@
 | D53 | Cross-process locking | On Postgres the trading lock also takes a Postgres advisory lock on its own connection | The API and worker are separate processes; fills, resets, and snapshots must still never overlap |
 | D54 | Shared cache | Redis when `REDIS_URL` is set (pickled values, private network only), in-memory otherwise; Redis outages fall back to direct fetches | Both processes reuse each other's quotes and stay within free API limits |
 | D55 | Database in Docker | Postgres 17; SQLite stays the default for running without Docker; a CI job runs migrations, money, and lock tests against real Postgres | The Money type and migrations were designed for this switch |
+| D56 | Live updates | One WebSocket per tab (`/api/ws`). The API checks the quotes its clients watch every 5 s and pushes only changed ones; services publish `notification` and `account_changed` events on an event bus (Redis pub/sub in Docker, in-process otherwise) that every API process forwards to its clients. Pages keep polling as a fallback | Works with the free delayed data we already use; the Finnhub trade stream would add a second quote source and a symbol limit for little gain at 15-minute delays |
+| D57 | Fake data mode | `DATA_PROVIDER=fake` swaps every network source for made-up, deterministic data (stable price per symbol plus a slow wave) | End-to-end tests and offline demos never depend on Yahoo or rate limits |
+| D58 | End-to-end tests | Playwright (Chromium) clicks through search, a trade, a watchlist, an alert, the screener and the live connection against the backend in fake data mode with a throwaway SQLite file; a separate CI job | Catches what unit tests cannot, such as an overlay hidden under the chart |
+| D59 | Observability | Every request gets an id (nginx's, or a new one), is logged once with route, status and duration, and is counted in Prometheus metrics at `GET /api/metrics` by route template; provider failures and live clients are counted too. `LOG_FORMAT=json` in Docker | Standard tools can search the logs and graph the metrics; templates keep the number of series small |
+| D60 | Shared job status | The screener's "building" flag and last error live in a `job_status` table, claimed with a conditional update and treated as stale after 30 minutes | The API and the worker are different processes; both must see the same status and never build twice |
 
 ---
 
@@ -375,13 +380,17 @@ FastAPI auto-generates interactive docs at `http://localhost:8000/docs`.
 - **oxlint + Prettier + `tsc -b`**.
 
 ### End-to-end (Phase 7)
-- **Playwright**: search a ticker → view chart → place a paper trade → see the position.
+- **Playwright** (`frontend/e2e/`, `npm run e2e`): home page and live connection, search → stock page, buy a share → portfolio, add to a watchlist, create an alert, screener results.
+- Runs against the backend in **fake data mode** (D57) with a throwaway database, so it never depends on Yahoo.
 
 ### CI (GitHub Actions, free for public repos)
 On every push and pull request:
 1. Backend: install → ruff → mypy → pytest (with coverage report)
 2. Frontend: install → oxlint → prettier → tsc → vitest → production build
-3. Both jobs must pass to merge.
+3. Backend on Postgres: migrations, money and lock tests against a real Postgres service
+4. End-to-end: Playwright in Chromium against fake data
+5. Docker: compose file check and image builds
+6. All jobs must pass to merge.
 
 ### Definition of Done (every phase)
 - Feature works locally end-to-end.
@@ -451,7 +460,7 @@ Each phase lists **what we build**, **what you'll learn (engineering + finance)*
 ### Phase 7 — Scaling, Docker & hardening
 - **Redis:** shared cache + pub/sub (needed once we have more than one process).
 - **Worker process:** move scheduled jobs out of the web server.
-- **WebSockets:** Finnhub free trade stream → backend → browser for near-live prices on your watchlist; push alerts instead of polling.
+- **WebSockets:** the backend pushes changed quotes for the symbols on screen, new notifications and account changes to the browser (D56); pages keep polling as a fallback.
 - **Postgres:** switch from SQLite (one config change thanks to SQLAlchemy + Alembic).
 - **Docker Compose:** `frontend` (nginx), `backend`, `worker`, `redis`, `postgres`, started with one command (`docker compose up`).
 - Playwright E2E tests in CI; structured logs; basic request metrics.

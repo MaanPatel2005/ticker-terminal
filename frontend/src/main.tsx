@@ -9,16 +9,21 @@ import '@fontsource/ibm-plex-sans/latin-400.css'
 import '@fontsource/ibm-plex-sans/latin-500.css'
 
 import App from './App.tsx'
+import { LiveProvider } from './components/LiveProvider'
+import { LiveConnection, liveUrl } from './lib/live'
 import './index.css'
 
 const queryClient = new QueryClient()
+const live = new LiveConnection(liveUrl())
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
+      <LiveProvider connection={live}>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </LiveProvider>
     </QueryClientProvider>
   </StrictMode>,
 )

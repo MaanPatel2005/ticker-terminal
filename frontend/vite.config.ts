@@ -9,7 +9,9 @@ export default defineConfig({
   server: {
     // Forward /api/* to the FastAPI backend so the browser only talks to one origin.
     proxy: {
-      '/api': 'http://localhost:8000',
+      // ws: true also forwards the live-updates WebSocket (/api/ws).
+      // API_PROXY_TARGET lets the end-to-end tests point at their own backend.
+      '/api': { target: process.env.API_PROXY_TARGET ?? 'http://localhost:8000', ws: true },
     },
   },
   test: {

@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 
 import type { Quote } from '../api/market'
+import { useLiveSymbols } from '../hooks/live'
 import { formatPercent, formatPrice, trendClass } from '../lib/format'
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
 
 /** Compact ranked list of quotes. Each row opens the stock page. */
 export function QuoteList({ quotes, labels, showBars = false }: Props) {
+  useLiveSymbols(quotes.map((q) => q.symbol))
   const maxMove = Math.max(0.01, ...quotes.map((q) => Math.abs(q.change_percent)))
   return (
     <ul className="divide-y divide-hairline">

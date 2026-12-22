@@ -14,6 +14,7 @@ from decimal import Decimal
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app.core.events import EventBus
 from app.db.models import Alert, Notification
 from app.schemas.alerts import AlertIn, AlertOut, AlertUpdate, NotificationOut, NotificationsOut
 from app.schemas.market import Quote
@@ -36,11 +37,30 @@ def evaluate(alert: Alert, quote: Quote) -> Decimal | None:
     and fire a 1% alert that was never reached. Rounded only for storage.
     """
     if alert.condition == "day_move":
-        move = Decimal(str(quote.change_percent))
-        return to_decimal(float(move)) if abs(move) >= alert.threshold else None
+        return day_move(alert.threshold, quote)
     price = Decimal(str(quote.price))
     met = price >= alert.threshold if alert.condition == "price_above" else price <= alert.threshold
     return to_decimal(quote.price) if met else None
+
+
+def day_move(threshold: Decimal, quote: Quote) -> Decimal | None:
+    """The day's percent move if it is at least `threshold` either way, else None.
+
+    With a previous close, the move is checked from the prices themselves with
+    exact decimals: |price - close| x 100 >= threshold x close. A percentage
+    computed in floating point can land just below an exact threshold (a $62.00
+    to $62.62 move gives 0.9999999999999959%). Without a previous close, the
+    provider's percentage is the fallback.
+    """
+    if quote.previous_close:
+        price = Decimal(str(quote.price))
+        close = Decimal(str(quote.previous_close))
+        change = price - close
+        if abs(change) * 100 < threshold * close:
+            return None
+        return (change / close * 100).quantize(Decimal("0.0001"))
+    move = Decimal(str(quote.change_percent))
+    return to_decimal(float(move)) if abs(move) >= threshold else None
 
 
 def describe(alert: Alert, value: Decimal) -> tuple[str, str]:
@@ -69,9 +89,11 @@ class AlertService:
         self,
         market: MarketDataService,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        events: EventBus | None = None,
     ) -> None:
         self._market = market
         self._clock = clock
+        self._events = events
         self._lock = threading.Lock()  # one check at a time, so nothing fires twice
 
     # ---- alerts -------------------------------------------------------
@@ -149,6 +171,7 @@ class AlertService:
                 return 0
             quotes = {q.symbol: q for q in self._market.quotes(sorted({a.symbol for a in alerts}))}
             fired = 0
+            created: list[Notification] = []
             for alert in alerts:
                 quote = quotes.get(alert.symbol)
                 if (
@@ -179,17 +202,28 @@ class AlertService:
                 if getattr(claimed, "rowcount", 0) != 1:
                     continue
                 title, message = describe(alert, value)
-                db.add(
-                    Notification(
-                        alert_id=alert.id,
-                        symbol=alert.symbol,
-                        title=title,
-                        message=message,
-                        created_at=now,
-                    )
+                note = Notification(
+                    alert_id=alert.id,
+                    symbol=alert.symbol,
+                    title=title,
+                    message=message,
+                    created_at=now,
                 )
+                db.add(note)
+                created.append(note)
                 fired += 1
             db.commit()
+            # Tell open browsers right away (after the commit, so they can fetch it).
+            if self._events is not None:
+                for note in created:
+                    self._events.publish(
+                        {
+                            "type": "notification",
+                            "notification": NotificationOut.model_validate(note).model_dump(
+                                mode="json"
+                            ),
+                        }
+                    )
             return fired
 
     # ---- notifications ------------------------------------------------
