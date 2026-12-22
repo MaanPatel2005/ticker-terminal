@@ -149,4 +149,9 @@ def get_alert_service() -> AlertService:
 
 @lru_cache
 def get_live_hub() -> LiveHub:
-    return LiveHub(get_market_data_service(), get_symbol_directory(), get_event_bus())
+    return LiveHub(
+        get_market_data_service(),
+        get_symbol_directory(),
+        get_event_bus(),
+        allowed_origins=get_settings().cors_origins,
+    )

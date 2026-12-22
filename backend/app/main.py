@@ -23,7 +23,7 @@ from app.api.routers import alerts, company, health, market, overview, screener,
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.metrics import LIVE_CLIENTS, RequestMetricsMiddleware
-from app.db.session import get_session_factory, run_migrations, seed
+from app.db.session import check_data_source, get_session_factory, run_migrations, seed
 from app.jobs.scheduler import start_scheduler
 from app.providers.base import ProviderError
 from app.services.company import NotApplicable
@@ -53,6 +53,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     run_migrations(settings.database_url)
     with get_session_factory()() as db:
+        check_data_source(db, get_settings().data_provider)
         seed(db)
     hub = get_live_hub()
     await hub.start()

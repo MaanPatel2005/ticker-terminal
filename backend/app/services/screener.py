@@ -11,6 +11,7 @@ matter how slow the data sources are. The build runs in a background thread.
 
 import logging
 import threading
+import uuid
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 
@@ -36,6 +37,11 @@ from app.services.symbols import SymbolDirectory
 from app.services.trading import NotFound
 
 logger = logging.getLogger(__name__)
+
+
+class Superseded(Exception):
+    """This build's claim expired and another build took over."""
+
 
 # Trading days back for each return period.
 PERIODS = {"change_1d": 1, "change_1w": 5, "change_1m": 21, "change_3m": 63, "change_1y": 252}
@@ -103,9 +109,10 @@ class ScreenerService:
     def refresh(self) -> bool:
         """Start a rebuild in the background. Returns False if one is already running
         (in this process or another: the claim lives in the database)."""
-        if not self._claim():
+        token = self._claim()
+        if token is None:
             return False
-        self._run(self._build_safely)
+        self._run(lambda: self._build_safely(token))
         return True
 
     def refresh_if_stale(self, max_age_hours: float = 20) -> bool:
@@ -121,10 +128,12 @@ class ScreenerService:
             return False
         return self.refresh()
 
-    def _claim(self) -> bool:
+    def _claim(self) -> str | None:
         """Mark the build as running, unless another one is (a claim older than
-        STALE_CLAIM is treated as a crashed build and can be taken over)."""
+        STALE_CLAIM is treated as a crashed build and can be taken over).
+        Returns this build's token, or None if another build holds the claim."""
         now = self._clock()
+        token = uuid.uuid4().hex
         with self._sessions() as db:
             if db.get(JobStatus, JOB) is None:
                 db.add(JobStatus(name=JOB, running=False))
@@ -138,31 +147,37 @@ class ScreenerService:
                     JobStatus.name == JOB,
                     or_(JobStatus.running.is_(False), JobStatus.started_at < now - STALE_CLAIM),
                 )
-                .values(running=True, started_at=now)
+                .values(running=True, started_at=now, token=token)
             )
             db.commit()
-            return getattr(claimed, "rowcount", 0) == 1
+            return token if getattr(claimed, "rowcount", 0) == 1 else None
 
-    def _finish(self, error: str | None) -> None:
+    def _finish(self, token: str, error: str | None) -> None:
+        """Record the outcome, but only while this build still holds the claim."""
         with self._sessions() as db:
             db.execute(
                 update(JobStatus)
-                .where(JobStatus.name == JOB)
+                .where(JobStatus.name == JOB, JobStatus.token == token)
                 .values(running=False, finished_at=self._clock(), last_error=error)
             )
             db.commit()
 
-    def _build_safely(self) -> None:
+    def _build_safely(self, token: str) -> None:
         try:
-            count = self.build()
+            count = self.build(token)
             logger.info("Screener rebuilt: %d stocks", count)
-            self._finish(None)
+            self._finish(token, None)
+        except Superseded:
+            logger.warning("Screener build ran past its claim and was replaced; discarded")
         except Exception as exc:
             logger.exception("Screener build failed")
-            self._finish((str(exc) or type(exc).__name__)[:300])
+            self._finish(token, (str(exc) or type(exc).__name__)[:300])
 
-    def build(self) -> int:
-        """Download data and replace the screener table. Returns the number of rows."""
+    def build(self, token: str | None = None) -> int:
+        """Download data and replace the screener table. Returns the number of rows.
+
+        With a claim token, the rows are only published if the claim is still
+        ours, checked inside the same transaction that replaces them."""
         stocks = [s for s in self._symbols.all() if s.type == "stock"]
         tickers = [s.symbol for s in stocks]
         # The screener shows prices from the last close. During trading hours
@@ -229,6 +244,18 @@ class ScreenerService:
                 raise ProviderError("screener build got no fresh prices")
             if kept:
                 logger.warning("Kept previous screener data for %d stocks", len(kept))
+            if token is not None:
+                # A write on the claim row first: it locks the row (Postgres) or the
+                # database (SQLite) until commit, so no other build can take over
+                # between this check and the replacement below.
+                fenced = db.execute(
+                    update(JobStatus)
+                    .where(JobStatus.name == JOB, JobStatus.token == token)
+                    .values(token=token)
+                )
+                if getattr(fenced, "rowcount", 0) != 1:
+                    db.rollback()
+                    raise Superseded()
             # Replace the table in one transaction: readers see old or new, never half.
             db.execute(delete(ScreenerRow))
             db.add_all([self._copy(r) for r in rows])

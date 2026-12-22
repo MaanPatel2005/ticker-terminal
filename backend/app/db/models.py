@@ -227,3 +227,20 @@ class JobStatus(Base):
     started_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
     last_error: Mapped[str | None] = mapped_column(String(300), default=None)
+    # Who holds the claim. A build that ran past STALE_CLAIM and was taken over
+    # no longer matches, so it may not publish rows or mark the job finished.
+    token: Mapped[str | None] = mapped_column(String(32), default=None)
+
+
+class AppMeta(Base):
+    """Facts about the database itself, as key/value pairs.
+
+    `data_provider` records whether this database holds a live or a demo (fake
+    data) account, so the app refuses to mix them: fake prices must never fill
+    real paper orders or fire real alerts.
+    """
+
+    __tablename__ = "app_meta"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200))

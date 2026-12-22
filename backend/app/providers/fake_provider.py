@@ -7,6 +7,7 @@ show. Nothing here is real market data, and it never calls the network.
 
 import math
 import zlib
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 
 from app.schemas.company import (
@@ -20,6 +21,7 @@ from app.schemas.company import (
 )
 from app.schemas.market import Bar, Quote, SymbolInfo
 from app.schemas.overview import EconPoint
+from app.services.market_hours import session_opens
 from app.services.statements import ROWS, make_periods
 
 DAY = 86400
@@ -48,8 +50,11 @@ def price_at(symbol: str, moment: datetime) -> float:
 class FakeDataProvider:
     name = "fake"
 
+    def __init__(self, clock: Callable[[], datetime] | None = None) -> None:
+        self._clock = clock
+
     def _now(self) -> datetime:
-        return datetime.now(UTC)
+        return self._clock() if self._clock else datetime.now(UTC)
 
     # ---- quotes and history -------------------------------------------
     def get_quote(self, symbol: str) -> Quote:
@@ -76,9 +81,13 @@ class FakeDataProvider:
         )
 
     def _bars(self, symbol: str, start: datetime, step: int, count: int) -> list[Bar]:
+        return self._bars_at(
+            symbol, [start + timedelta(seconds=i * step) for i in range(count)], step
+        )
+
+    def _bars_at(self, symbol: str, moments: list[datetime], step: int = DAY) -> list[Bar]:
         bars = []
-        for i in range(count):
-            moment = start + timedelta(seconds=i * step)
+        for i, moment in enumerate(moments):
             close = price_at(symbol, moment)
             open_ = price_at(symbol, moment - timedelta(seconds=step))
             bars.append(
@@ -107,16 +116,25 @@ class FakeDataProvider:
         )
         span = {"1d": 5 * DAY, "5d": 30 * DAY, "1mo": 90 * DAY, "max": 20 * 365 * DAY}
         begin = start or now - timedelta(seconds=span.get(period or "", 365 * DAY))
+        if step == DAY:
+            # Daily bars only exist for real trading sessions, like the live data.
+            return self._bars_at(symbol, self._sessions(begin.date(), now))
         count = max(2, min(5000, int((now - begin).total_seconds() // step)))
         return self._bars(symbol, now - timedelta(seconds=step * count), step, count)
 
     def get_daily_bars(
         self, symbols: list[str], period: str, *, dividend_adjusted: bool = True
     ) -> dict[str, list[Bar]]:
-        days = {"5d": 5, "1y": 260, "2y": 520}.get(period, 260)
-        # End at the most recent midnight (ET-ish) so the last bar is a settled day.
-        end = datetime.now(UTC).replace(hour=5, minute=0, second=0, microsecond=0)
-        return {s: self._bars(s, end - timedelta(days=days - 1), DAY, days) for s in symbols}
+        count = {"5d": 5, "1y": 252, "2y": 504}.get(period, 252)
+        now = self._now()
+        # One bar per NYSE session (no weekends or holidays), like Yahoo's data,
+        # including today's unfinished session once it has opened.
+        moments = self._sessions(now.date() - timedelta(days=count * 3 // 2 + 10), now)[-count:]
+        return {s: self._bars_at(s, moments) for s in symbols}
+
+    @staticmethod
+    def _sessions(start: date, now: datetime) -> list[datetime]:
+        return [t for t in session_opens(start, now.date()) if t <= now]
 
     # ---- company data -------------------------------------------------
     def get_profile(self, info: SymbolInfo) -> CompanyProfile:

@@ -142,7 +142,9 @@ npm run e2e
 
 The end-to-end tests start their own backend with `DATA_PROVIDER=fake` (made-up prices, no
 network) and a throwaway database, so they never touch your account. You can run the app on
-fake data yourself the same way: `DATA_PROVIDER=fake uvicorn app.main:app`.
+fake data yourself the same way: `DATA_PROVIDER=fake uvicorn app.main:app`. The demo uses its own
+database (`backend/ticker_terminal_demo.db`), and the app refuses to start fake data on the live
+database or the reverse, so made-up prices never touch your real paper account.
 
 ## Project layout
 

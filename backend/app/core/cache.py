@@ -163,13 +163,26 @@ class RedisCache:
 Cache = TTLCache | RedisCache
 
 
+# Bump when the meaning of cached values changes, so old entries are never reused.
+CACHE_VERSION = 2
+
+
+def cache_namespace(namespace: str, data_provider: str) -> str:
+    """Redis keys are split by data source: a demo (fake data) and a live app that
+    share one Redis must never serve each other's prices."""
+    return f"v{CACHE_VERSION}:{data_provider}:{namespace}"
+
+
 def make_cache(namespace: str, *, max_entries: int = 2048) -> Cache:
     """A Redis cache when REDIS_URL is set, otherwise an in-memory one."""
     from app.core.config import get_settings
 
-    url = get_settings().redis_url
-    if not url:
+    settings = get_settings()
+    if not settings.redis_url:
         return TTLCache(max_entries=max_entries)
     import redis
 
-    return RedisCache(redis.Redis.from_url(url, socket_timeout=2), namespace)
+    return RedisCache(
+        redis.Redis.from_url(settings.redis_url, socket_timeout=2),
+        cache_namespace(namespace, settings.data_provider),
+    )

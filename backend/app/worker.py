@@ -21,7 +21,7 @@ from app.api.deps import (
 )
 from app.core.config import get_settings
 from app.core.logging import configure_logging
-from app.db.session import get_session_factory, seed
+from app.db.session import check_data_source, get_session_factory, seed
 from app.jobs.scheduler import start_scheduler
 
 logger = logging.getLogger("app.worker")
@@ -32,6 +32,7 @@ def run(stop: threading.Event | None = None) -> None:
     configure_logging(get_settings().log_level, get_settings().log_format)
     stop = stop or threading.Event()
     with get_session_factory()() as db:
+        check_data_source(db, get_settings().data_provider)
         seed(db)  # harmless if the API already did it
     scheduler = start_scheduler(
         get_session_factory(),

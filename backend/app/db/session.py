@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from alembic import command
 from alembic.config import Config
 from app.core.config import get_settings
-from app.db.models import Account, Watchlist, WatchlistItem
+from app.db.models import Account, AppMeta, Watchlist, WatchlistItem
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -82,3 +82,26 @@ def seed(session: Session) -> None:
         Watchlist(name="Watchlist", items=[WatchlistItem(symbol=s) for s in DEFAULT_WATCHLIST])
     )
     session.commit()
+
+
+class DataSourceMismatch(RuntimeError):
+    """The database belongs to the other data source (live vs demo)."""
+
+
+def check_data_source(session: Session, data_provider: str) -> None:
+    """Tag a new database with its data source, and refuse one tagged otherwise.
+
+    A demo (DATA_PROVIDER=fake) pointed at the live database would let the order
+    and alert jobs fill real pending orders and fire real alerts at made-up
+    prices, so the app stops at startup instead.
+    """
+    tag = session.get(AppMeta, "data_provider")
+    if tag is None:
+        session.add(AppMeta(key="data_provider", value=data_provider))
+        session.commit()
+        return
+    if tag.value != data_provider:
+        raise DataSourceMismatch(
+            f"This database holds a {tag.value!r} data account, but DATA_PROVIDER is "
+            f"{data_provider!r}. Use a separate DATABASE_URL for the demo."
+        )

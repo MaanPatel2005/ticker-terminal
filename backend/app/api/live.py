@@ -14,8 +14,9 @@ The browser keeps its regular polling as a fallback when the socket is down.
 import asyncio
 import contextlib
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -36,7 +37,9 @@ class LiveHub:
         symbols: SymbolDirectory,
         bus: EventBus,
         quote_interval: float = QUOTE_INTERVAL,
+        allowed_origins: Iterable[str] = (),
     ) -> None:
+        self._allowed_origins = {o.rstrip("/") for o in allowed_origins}
         self._market = market
         self._symbols = symbols
         self._bus = bus
@@ -71,7 +74,25 @@ class LiveHub:
             asyncio.run_coroutine_threadsafe(self.broadcast(event), self._loop)
 
     # ---- clients ------------------------------------------------------
+    def origin_allowed(self, websocket: WebSocket) -> bool:
+        """Browsers always send Origin, and CORS does not cover WebSockets, so any
+        web page could otherwise connect to this local API and read alert
+        notifications. Allow the app's own origin (same host) and the configured
+        dev origins. Non-browser clients send no Origin and are allowed."""
+        origin = websocket.headers.get("origin")
+        if origin is None:
+            return True
+        origin = origin.rstrip("/")
+        if origin in self._allowed_origins:
+            return True
+        host = websocket.headers.get("host")
+        return host is not None and urlsplit(origin).netloc == host
+
     async def serve(self, websocket: WebSocket) -> None:
+        if not self.origin_allowed(websocket):
+            logger.warning("Refused a WebSocket from origin %s", websocket.headers.get("origin"))
+            await websocket.close(code=1008)  # policy violation
+            return
         await websocket.accept()
         self._clients[websocket] = set()
         await websocket.send_json({"type": "hello"})

@@ -45,6 +45,13 @@ def _sessions(around: date) -> list[Session]:
     ]
 
 
+@lru_cache(maxsize=32)
+def session_opens(start: date, end: date) -> tuple[datetime, ...]:
+    """Opening times (UTC) of every regular NYSE session from start to end, inclusive."""
+    schedule = mcal.get_calendar("NYSE").schedule(start_date=start, end_date=end)
+    return tuple(t.to_pydatetime() for t in schedule.market_open)
+
+
 def market_status(now: datetime | None = None) -> MarketStatus:
     now = (now or datetime.now(UTC)).astimezone(UTC)
     local = now.astimezone(MARKET_TZ)
