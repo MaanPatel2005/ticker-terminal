@@ -19,7 +19,16 @@ from app.api.deps import (
     get_screener_service,
     get_trading_service,
 )
-from app.api.routers import alerts, company, health, market, overview, screener, trading
+from app.api.routers import (
+    alerts,
+    company,
+    forecast,
+    health,
+    market,
+    overview,
+    screener,
+    trading,
+)
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.metrics import LIVE_CLIENTS, RequestMetricsMiddleware
@@ -27,6 +36,7 @@ from app.db.session import check_data_source, get_session_factory, run_migration
 from app.jobs.scheduler import start_scheduler
 from app.providers.base import ProviderError
 from app.services.company import NotApplicable
+from app.services.forecast_service import BadHorizon
 from app.services.market_data import SymbolNotFound
 from app.services.trading import NotFound, OrderRejected
 
@@ -101,6 +111,7 @@ def create_app() -> FastAPI:
     app.add_exception_handler(ProviderError, _provider_error)
     app.add_exception_handler(NotFound, _not_found)
     app.add_exception_handler(OrderRejected, _order_rejected)
+    app.add_exception_handler(BadHorizon, _order_rejected)  # same shape: 422 with a reason
     app.include_router(health.router, prefix="/api")
     app.include_router(market.router, prefix="/api")
     app.include_router(company.router, prefix="/api")
@@ -108,6 +119,7 @@ def create_app() -> FastAPI:
     app.include_router(trading.router, prefix="/api")
     app.include_router(screener.router, prefix="/api")
     app.include_router(alerts.router, prefix="/api")
+    app.include_router(forecast.router, prefix="/api")
 
     @app.get("/api/metrics", include_in_schema=False)
     def metrics() -> Response:

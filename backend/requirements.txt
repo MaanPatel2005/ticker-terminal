@@ -12,3 +12,4 @@ apscheduler==3.*
 psycopg[binary]==3.*
 redis==5.*
 prometheus-client==0.*
+statsmodels==0.14.*

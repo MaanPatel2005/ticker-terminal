@@ -23,18 +23,18 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 | 5 | Screener | ✅ Done |
 | 6 | Alerts | ✅ Done |
 | 7 | Scaling, Docker & hardening | ✅ Done |
-| 8 | Forecasting | |
+| 8 | Forecasting | ✅ 8a done (models, backtests, decomposition); 8b optional |
 
 ## Tech stack
 
 - **Backend:** Python 3.13, FastAPI, Pydantic Settings, SQLAlchemy, Alembic, APScheduler, yfinance,
-  pandas, httpx · pytest, respx, ruff, mypy
+  pandas, statsmodels, httpx, prometheus-client · pytest, respx, ruff, mypy
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, TradingView
   Lightweight Charts, Lucide icons, IBM Plex · Vitest,
-  React Testing Library, MSW, oxlint, Prettier
+  React Testing Library, MSW, Playwright, oxlint, Prettier
 - **Infrastructure:** Docker Compose, Postgres 17, Redis 7, nginx
 - **CI:** GitHub Actions (lint, type check, tests, and build on every push and pull request; Postgres
-  tests against a real database; Docker image builds)
+  tests against a real database; Playwright browser tests on fake data; Docker image builds)
 
 ## Features so far
 
@@ -67,6 +67,9 @@ See [PLAN.md](PLAN.md) for the full requirements and roadmap.
 - **"?" help** next to every financial term: what it is, how it's calculated, why it matters
 - Light and dark themes
 - Backend caching with "serve stale data if the provider is down", plus an optional Finnhub fallback
+- **Forecasts:** for any stock or economic series, four models (naive, drift, exponential smoothing,
+  ARIMA) with 80% ranges, each scored by a rolling backtest against the naive guess, plus a
+  trend and seasonality breakdown for economic data
 - **Live updates:** prices on screen, new alerts and account changes arrive over a WebSocket
   instead of waiting for the next refresh
 - **Logs and metrics:** each request is logged once with an id and its duration (JSON in Docker),
@@ -163,6 +166,7 @@ PLAN.md     Requirements, decisions, and roadmap
 - News: [Finnhub](https://finnhub.io) (optional) and Yahoo Finance
 - Economic data: [FRED](https://fred.stlouisfed.org), Federal Reserve Bank of St. Louis
 - Market calendar: [pandas-market-calendars](https://github.com/rsheftel/pandas_market_calendars)
+- Forecasting models: [statsmodels](https://www.statsmodels.org) (BSD 3-Clause)
 - Design pass guided by [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky
 
 ## License

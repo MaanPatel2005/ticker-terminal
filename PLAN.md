@@ -7,7 +7,7 @@
 |---|---|
 | **Owner / PM** | You |
 | **Developer** | Claude |
-| **Status** | Phase 7 complete — Phase 8 next |
+| **Status** | Phase 8a complete (forecasting) — 8b (regression on macro series) optional next |
 | **Last updated** | 2026-12-21 |
 
 ---
@@ -92,6 +92,10 @@
 | D57 | Fake data mode | `DATA_PROVIDER=fake` swaps every network source for made-up, deterministic data (stable price per symbol plus a slow wave) | End-to-end tests and offline demos never depend on Yahoo or rate limits |
 | D58 | End-to-end tests | Playwright (Chromium) clicks through search, a trade, a watchlist, an alert, the screener and the live connection against the backend in fake data mode with a throwaway SQLite file; a separate CI job | Catches what unit tests cannot, such as an overlay hidden under the chart |
 | D59 | Observability | Every request gets an id (nginx's, or a new one), is logged once with route, status and duration, and is counted in Prometheus metrics at `GET /api/metrics` by route template; provider failures and live clients are counted too. `LOG_FORMAT=json` in Docker | Standard tools can search the logs and graph the metrics; templates keep the number of series small |
+| D61 | Forecasting models | Naive, drift, damped-trend exponential smoothing (ETS) and ARIMA(p,1,q) with drift (p, q ≤ 2, picked by AIC); statsmodels. No Prophet | Simple baselines first, so every model has to beat “nothing changes”; Prophet needs a compiler toolchain for little gain on these series |
+| D62 | Forecast evaluation | Rolling-origin backtests (up to 5 origins, one horizon apart; ARIMA re-selects its order at each origin) scored by MAE, RMSE, MAPE, 80% interval hit rate and skill vs naive; the best model is the lowest MAE, and an edge under 5% is called “essentially no better” | Out-of-sample errors are the honest measure; no information from the future leaks into a test |
+| D63 | Forecast data | Stocks: one year of settled daily closes, modelled as log prices, dated on future NYSE sessions. Economy: 15 years at the series’ own monthly/quarterly spacing (daily yields become monthly averages), with an STL trend/seasonal breakdown. Results cached for an hour | Log prices keep intervals positive and treat moves proportionally; calendars keep dates real |
+| D64 | Demo isolation | Redis keys and the event channel are split by data source; fake data defaults to its own database; every database is tagged with its data source and the app refuses to start on a mismatch | Made-up prices must never reach the real paper account (review of #13) |
 | D60 | Shared job status | The screener's "building" flag and last error live in a `job_status` table, claimed with a conditional update and treated as stale after 30 minutes | The API and the worker are different processes; both must see the same status and never build twice |
 
 ---
@@ -467,8 +471,9 @@ Each phase lists **what we build**, **what you'll learn (engineering + finance)*
 - **Learn:** containers, service separation, horizontal scaling concepts, push vs pull. **Cost: $0** (all local).
 
 ### Phase 8 — Forecasting
-- Scoped once you've studied the models. Candidate features: trend/seasonality decomposition, ARIMA/SARIMA, Prophet, simple regression on macro series, backtesting forecasts against actuals with error metrics (MAE, MAPE).
-- Every model page explains its assumptions with "?" help.
+- **8a (done):** a Forecast page for any stock or the economic series. Four models (naive, drift, exponential smoothing, ARIMA) with 80% prediction intervals; rolling backtests with MAE, RMSE, MAPE, interval hit rate and skill vs naive; trend/seasonality decomposition (STL) for economic data. Every model and metric has "?" help. Linked from each stock page.
+- **8b (optional):** regression on macro series (e.g. unemployment explained by the yield-curve spread with lags), and comparing it with the time-series models in the same backtest.
+- **Learn:** why prices are close to a random walk, out-of-sample testing, error metrics, prediction intervals, decomposition.
 
 ### Phase 9+ — Backlog (only when requested)
 - Expand universe: Dow 30, Nasdaq-100, all US stocks

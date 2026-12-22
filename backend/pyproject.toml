@@ -19,7 +19,7 @@ packages = ["app"]
 
 [[tool.mypy.overrides]]
 # These libraries ship without type information.
-module = ["yfinance.*", "pandas.*", "pandas_market_calendars.*", "apscheduler.*"]
+module = ["yfinance.*", "pandas.*", "pandas_market_calendars.*", "apscheduler.*", "statsmodels.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
