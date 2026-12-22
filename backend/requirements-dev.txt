@@ -1,0 +1,7 @@
+# Development & CI tools (includes runtime deps).
+-r requirements.txt
+pytest==8.*
+pytest-cov==6.*
+httpx==0.28.*
+ruff==0.9.*
+mypy==1.*

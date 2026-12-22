@@ -1,0 +1,4 @@
+# Runtime dependencies for the Ticker Terminal backend.
+fastapi==0.115.*
+uvicorn[standard]==0.34.*
+pydantic-settings==2.*
