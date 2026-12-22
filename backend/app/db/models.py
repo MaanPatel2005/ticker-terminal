@@ -10,7 +10,7 @@ from decimal import Decimal
 from sqlalchemy import ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from app.db.types import Money
+from app.db.types import Money, UTCDateTime
 
 
 def utcnow() -> datetime:
@@ -28,8 +28,8 @@ class Account(Base):
     cash: Mapped[Decimal] = mapped_column(Money)
     starting_cash: Mapped[Decimal] = mapped_column(Money)
     commission: Mapped[Decimal] = mapped_column(Money)
-    created_at: Mapped[datetime] = mapped_column(default=utcnow)
-    reset_at: Mapped[datetime | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    reset_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
 
 
 class Position(Base):
@@ -37,9 +37,12 @@ class Position(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     symbol: Mapped[str] = mapped_column(String(12), unique=True, index=True)
-    quantity: Mapped[int] = mapped_column(Integer)  # negative = short (Phase 4b)
-    avg_cost: Mapped[Decimal] = mapped_column(Money)
-    opened_at: Mapped[datetime] = mapped_column(default=utcnow)
+    quantity: Mapped[int] = mapped_column(Integer)  # negative = short
+    # Total cost of the shares held (long), or total proceeds received (short),
+    # excluding commissions. Stored in full so no cents are lost to rounding;
+    # the average per share is derived from it for display.
+    cost_basis: Mapped[Decimal] = mapped_column(Money)
+    opened_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class Order(Base):
@@ -47,13 +50,21 @@ class Order(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     symbol: Mapped[str] = mapped_column(String(12), index=True)
-    side: Mapped[str] = mapped_column(String(8))  # buy | sell (short | cover in 4b)
-    type: Mapped[str] = mapped_column(String(8))  # market (limit | stop in 4b)
+    side: Mapped[str] = mapped_column(String(8))  # buy | sell | short | cover
+    type: Mapped[str] = mapped_column(String(8))  # market | limit | stop
     quantity: Mapped[int] = mapped_column(Integer)
-    status: Mapped[str] = mapped_column(String(10), index=True)  # pending|filled|cancelled|rejected
+    limit_price: Mapped[Decimal | None] = mapped_column(Money, default=None)
+    stop_price: Mapped[Decimal | None] = mapped_column(Money, default=None)
+    time_in_force: Mapped[str] = mapped_column(String(4), default="day")  # day | gtc
+    # pending | filled | cancelled | rejected | expired
+    status: Mapped[str] = mapped_column(String(10), index=True)
     reject_reason: Mapped[str | None] = mapped_column(String(200), default=None)
-    created_at: Mapped[datetime] = mapped_column(default=utcnow)
-    filled_at: Mapped[datetime | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    # Day orders expire at the close of the session they were meant for.
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+    # When a stop order's stop price was reached and it became a market order.
+    triggered_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+    filled_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
     fill_price: Mapped[Decimal | None] = mapped_column(Money, default=None)
     commission: Mapped[Decimal | None] = mapped_column(Money, default=None)
 
@@ -70,7 +81,7 @@ class Transaction(Base):
     commission: Mapped[Decimal] = mapped_column(Money)
     realized_pnl: Mapped[Decimal | None] = mapped_column(Money, default=None)  # sells only
     cash_after: Mapped[Decimal] = mapped_column(Money)
-    executed_at: Mapped[datetime] = mapped_column(default=utcnow)
+    executed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
 class Watchlist(Base):
@@ -78,7 +89,7 @@ class Watchlist(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(60))
-    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     items: Mapped[list["WatchlistItem"]] = relationship(
         back_populates="watchlist",
         cascade="all, delete-orphan",
@@ -93,5 +104,5 @@ class WatchlistItem(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     watchlist_id: Mapped[int] = mapped_column(ForeignKey("watchlist.id", ondelete="CASCADE"))
     symbol: Mapped[str] = mapped_column(String(12))
-    added_at: Mapped[datetime] = mapped_column(default=utcnow)
+    added_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     watchlist: Mapped[Watchlist] = relationship(back_populates="items")

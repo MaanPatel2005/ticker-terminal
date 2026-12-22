@@ -1,8 +1,10 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 
 import { renderWithProviders } from '../test/render'
+import { server } from '../test/server'
 import { store } from '../test/tradingStore'
 import { WatchlistsPage } from './WatchlistsPage'
 
@@ -47,5 +49,19 @@ describe('WatchlistsPage', () => {
       await screen.findByRole('tab', { name: /Watchlist/, selected: true }),
     ).toBeInTheDocument()
     expect(store.watchlists.map((w) => w.name)).toEqual(['Watchlist'])
+  })
+})
+
+describe('WatchlistsPage with many symbols', () => {
+  it('lists every saved symbol even when quotes fail', async () => {
+    // Regression: rows came from quotes, so a failed request hid every symbol.
+    const symbols = Array.from({ length: 26 }, (_, i) => 'T' + i)
+    store.watchlists[0].symbols = symbols
+    server.use(http.get('/api/quotes', () => new HttpResponse(null, { status: 500 })))
+    renderWithProviders(<WatchlistsPage />)
+
+    const list = await screen.findByRole('list', { name: 'Symbols' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(26)
+    expect(within(list).getByRole('button', { name: 'Remove T25' })).toBeInTheDocument()
   })
 })

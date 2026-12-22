@@ -10,6 +10,8 @@ interface Store {
   watchlists: Watchlist[]
   positions: Portfolio['positions']
   marketOpen: boolean
+  /** The body of the most recent POST /api/orders, for tests to inspect. */
+  lastOrderRequest?: Record<string, unknown>
 }
 
 const fresh = (): Store => ({
@@ -48,7 +50,9 @@ function portfolio(): Portfolio {
     total_return: (equity - Number(store.account.starting_cash)).toFixed(2),
     total_return_percent: '0.00',
     day_change: '20.00',
+    day_change_complete: true,
     realized_pnl: '0.00',
+    short_collateral: '0.00',
     buying_power: store.account.cash,
     positions: store.positions,
     prices_as_of: '2026-06-15T19:55:00Z',
@@ -63,9 +67,14 @@ export const tradingHandlers = [
   http.post('/api/orders', async ({ request }) => {
     const body = (await request.json()) as {
       symbol: string
-      side: 'buy' | 'sell'
+      side: Order['side']
       quantity: number
+      type: Order['type']
+      limit_price?: string
+      stop_price?: string
+      time_in_force?: Order['time_in_force']
     }
+    store.lastOrderRequest = body
     const owned = store.positions.find((p) => p.symbol === body.symbol)?.quantity ?? 0
     if (body.side === 'sell' && body.quantity > owned) {
       return HttpResponse.json(
@@ -73,16 +82,22 @@ export const tradingHandlers = [
         { status: 422 },
       )
     }
-    const filled = store.marketOpen
+    // Market orders fill while the market is open; limit and stop orders wait.
+    const filled = store.marketOpen && body.type === 'market'
     const order: Order = {
       id: store.orders.length + 1,
       symbol: body.symbol,
       side: body.side,
-      type: 'market',
+      type: body.type,
       quantity: body.quantity,
+      limit_price: body.limit_price ?? null,
+      stop_price: body.stop_price ?? null,
+      time_in_force: body.time_in_force ?? 'day',
       status: filled ? 'filled' : 'pending',
       reject_reason: null,
       created_at: new Date().toISOString(),
+      expires_at: null,
+      triggered_at: null,
       filled_at: filled ? new Date().toISOString() : null,
       fill_price: filled ? String(PRICE) : null,
       commission: filled ? '1.00' : null,
@@ -93,6 +108,7 @@ export const tradingHandlers = [
       store.positions.push({
         symbol: body.symbol,
         name: `${body.symbol} Inc.`,
+        side: 'long',
         quantity: body.quantity,
         avg_cost: String(PRICE),
         cost_basis: String(PRICE * body.quantity),

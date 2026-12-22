@@ -3,8 +3,10 @@ import { apiGet, apiSend } from './client'
 /** Money arrives as exact decimal strings from the API; convert only for display. */
 export type Money = string
 
-export type OrderSide = 'buy' | 'sell'
-export type OrderStatus = 'pending' | 'filled' | 'cancelled' | 'rejected'
+export type OrderSide = 'buy' | 'sell' | 'short' | 'cover'
+export type OrderType = 'market' | 'limit' | 'stop'
+export type TimeInForce = 'day' | 'gtc'
+export type OrderStatus = 'pending' | 'filled' | 'cancelled' | 'rejected' | 'expired'
 
 export interface Account {
   cash: Money
@@ -18,11 +20,16 @@ export interface Order {
   id: number
   symbol: string
   side: OrderSide
-  type: 'market'
+  type: OrderType
   quantity: number
+  limit_price: Money | null
+  stop_price: Money | null
+  time_in_force: TimeInForce
   status: OrderStatus
   reject_reason: string | null
   created_at: string
+  expires_at: string | null
+  triggered_at: string | null
   filled_at: string | null
   fill_price: Money | null
   commission: Money | null
@@ -44,7 +51,8 @@ export interface Transaction {
 export interface Position {
   symbol: string
   name: string | null
-  quantity: number
+  side: 'long' | 'short'
+  quantity: number // negative for short positions
   avg_cost: Money
   cost_basis: Money
   price: Money | null
@@ -63,7 +71,9 @@ export interface Portfolio {
   total_return: Money
   total_return_percent: Money
   day_change: Money
+  day_change_complete: boolean
   realized_pnl: Money
+  short_collateral: Money
   buying_power: Money
   positions: Position[]
   prices_as_of: string | null
@@ -81,8 +91,17 @@ export const fetchOrders = () => apiGet<Order[]>('/orders?limit=100')
 export const fetchTransactions = () => apiGet<Transaction[]>('/transactions?limit=100')
 export const fetchWatchlists = () => apiGet<Watchlist[]>('/watchlists')
 
-export const placeOrder = (order: { symbol: string; side: OrderSide; quantity: number }) =>
-  apiSend<Order>('POST', '/orders', { ...order, type: 'market' })
+export interface OrderRequest {
+  symbol: string
+  side: OrderSide
+  quantity: number
+  type: OrderType
+  limit_price?: string
+  stop_price?: string
+  time_in_force?: TimeInForce
+}
+
+export const placeOrder = (order: OrderRequest) => apiSend<Order>('POST', '/orders', order)
 export const cancelOrder = (id: number) => apiSend<Order>('DELETE', `/orders/${id}`)
 export const resetAccount = (startingCash: string) =>
   apiSend<Account>('POST', '/account/reset', { starting_cash: startingCash })

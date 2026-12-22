@@ -52,3 +52,32 @@ def test_money_type_uses_numeric_on_postgres() -> None:
     dialect = postgresql.dialect()  # type: ignore[no-untyped-call]
     assert "NUMERIC" in str(Money().load_dialect_impl(dialect).compile(dialect=dialect))
     assert Money().process_bind_param(Decimal("1.5"), dialect) == Decimal("1.5")
+
+
+def test_migration_moves_average_cost_into_cost_basis(tmp_path: Path) -> None:
+    """Upgrading a 4a database keeps each position's cost: avg_cost x quantity."""
+    from sqlalchemy import text
+
+    from alembic import command
+    from alembic.config import Config
+    from app.db.session import BACKEND_DIR
+
+    url = f"sqlite:///{tmp_path / 'upgrade.db'}"
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    config.set_main_option("sqlalchemy.url", url)
+    command.upgrade(config, "488bd1745dc1")  # the Phase 4a schema
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO position (symbol, quantity, avg_cost, opened_at) "
+                "VALUES ('AAPL', 3, '100.3333', '2026-06-15 16:00:00')"
+            )
+        )
+    command.upgrade(config, "head")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT cost_basis FROM position")).scalar() == "300.9999"
+    command.downgrade(config, "488bd1745dc1")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT avg_cost FROM position")).scalar() == "100.3333"

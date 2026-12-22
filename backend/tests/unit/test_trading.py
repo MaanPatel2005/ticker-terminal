@@ -61,7 +61,7 @@ def test_market_buy_fills_immediately_when_open(env: Env) -> None:
     assert env.cash == D("98999.00")  # 100,000 - 10 x $100 - $1 commission
     position = env.db.scalar(select(Position))
     assert position is not None
-    assert (position.symbol, position.quantity, position.avg_cost) == ("AAPL", 10, D("100.0000"))
+    assert (position.symbol, position.quantity, position.cost_basis) == ("AAPL", 10, D("1000"))
 
 
 def test_average_cost_across_buys(env: Env) -> None:
@@ -71,7 +71,7 @@ def test_average_cost_across_buys(env: Env) -> None:
     position = env.db.scalar(select(Position))
     assert position is not None
     assert position.quantity == 30
-    assert position.avg_cost == D("120.0000")  # (10 x 100 + 20 x 130) / 30
+    assert position.cost_basis == D("3600")  # 10 x 100 + 20 x 130; average $120
 
 
 def test_sell_realizes_profit_and_closes_position(env: Env) -> None:
@@ -156,7 +156,7 @@ def test_fill_time_rejection_when_price_jumps(env: Env) -> None:
     env.trading.process_pending(env.db)
     env.db.refresh(order)
     assert order.status == "rejected"
-    assert "Not enough cash" in (order.reject_reason or "")
+    assert "Not enough buying power" in (order.reject_reason or "")
     assert env.cash == D("100000")
 
 
@@ -209,7 +209,8 @@ def test_portfolio_values_positions(env: Env) -> None:
     assert p.equity == D("100199.00")  # 98,999 cash + 1,200
     assert p.total_return == D("199.00")
     assert p.total_return_percent == D("0.20")
-    assert p.day_change == D("10.00")
+    # Bought today at $100, now $120: the account gained $200 minus the $1 commission today.
+    assert p.day_change == D("199.00")
     pos = p.positions[0]
     assert pos.unrealized_pnl == D("200.00")
     assert pos.unrealized_pnl_percent == D("20.00")

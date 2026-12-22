@@ -7,7 +7,7 @@
 |---|---|
 | **Owner / PM** | You |
 | **Developer** | Claude |
-| **Status** | Phase 4a complete — Phase 4b next |
+| **Status** | Phase 4b complete — Phase 4c next |
 | **Last updated** | 2026-12-21 |
 
 ---
@@ -68,6 +68,10 @@
 | D33 | Schema changes | Alembic migrations, applied automatically on startup; a test fails if models and migrations drift apart | Safe upgrades and an easy Postgres switch |
 | D34 | Queued orders | Market orders placed outside regular hours wait and fill at the next open (job runs every 60 s); queued buys reserve estimated cost × 1.05 | Realistic, and buying power cannot be spent twice |
 | D35 | Phase 4 split | 4a (this): account, market orders, positions, history, reset, watchlists. 4b: limit/stop orders, shorts, day/GTC. 4c: equity snapshots and performance vs SPY | Smaller, reviewable PRs |
+| D36 | Fill prices | Fills need a quote that traded in the current regular session; until one arrives, orders wait | Prevents fills at yesterday's close when the market opens |
+| D37 | Short selling | Cash must stay at least 150% of short market value (Reg T initial margin); no borrow fees; cannot hold long and short in the same symbol | Realistic but simple; no unlimited-loss surprises |
+| D38 | Cost basis | Store each position's total cost; partial closes take a proportional share, full closes take the rest | No cents lost to rounding an average |
+| D39 | Today's change | Account value now minus its value at the previous close, reconstructed from today's trades | Buying a stock that already rose today is not a gain |
 
 ---
 

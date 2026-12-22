@@ -364,6 +364,42 @@ export const GLOSSARY = {
     what: 'Pending: waiting to fill (for example until the market opens). Filled: done. Cancelled: you stopped it. Rejected: it could not fill, for example not enough cash.',
     why: 'Checking your orders tells you what actually happened, which can differ from what you asked for.',
   },
+  limit_order: {
+    title: 'Limit order',
+    what: 'An order that only fills at your price or better: a buy at or below the limit, a sell at or above it.',
+    why: 'You control the price you pay. Useful when you want a stock, but only below a certain price.',
+    watch: 'If the price never reaches your limit, the order never fills.',
+  },
+  stop_order: {
+    title: 'Stop order',
+    what: 'An order that waits until the price crosses your stop price, then becomes a market order. A sell stop below the current price is a “stop-loss”.',
+    why: 'Limits how much you can lose on a position without watching the screen all day.',
+    watch:
+      'Once triggered it fills at the next available price, which can be well past your stop if the price gaps, as it can at the open.',
+  },
+  time_in_force: {
+    title: 'Time in force',
+    what: 'How long an order stays active. Day: it expires at the close of the trading session. GTC (good ’til cancelled): it waits until it fills or you cancel it.',
+    why: 'A day order cannot surprise you next week; a GTC order keeps working without re-entering it.',
+  },
+  short_selling: {
+    title: 'Short selling',
+    what: 'Selling shares you borrowed, hoping to buy them back later for less. You profit if the price falls.',
+    how: 'Profit = price you shorted at − price you cover at, times shares, minus commissions.',
+    why: 'Lets you bet against a stock or hedge a position you own.',
+    watch: 'A price can rise without limit, so losses on a short have no ceiling.',
+  },
+  cover: {
+    title: 'Cover',
+    what: 'Buying back shares you sold short, which closes (or shrinks) the short position.',
+    why: 'Covering locks in the gain or loss on the short.',
+  },
+  short_collateral: {
+    title: 'Short collateral',
+    what: 'Cash set aside while you are short. Here it is 150% of the current value of your short positions.',
+    how: 'The proceeds from the short (100%) plus 50% of your own cash, like the US Reg T rule.',
+    why: 'Covers the cost of buying the shares back if the price rises. It goes up as the shorted stock rises.',
+  },
 } satisfies Record<string, GlossaryEntry>
 
 export type GlossaryTerm = keyof typeof GLOSSARY
