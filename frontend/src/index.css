@@ -1,34 +1,71 @@
 @import 'tailwindcss';
 
-/* Ticker Terminal design tokens. Use as e.g. bg-surface, text-accent, text-up. */
-@theme {
-  --color-canvas: #070b14;
-  --color-surface: #0d1422;
-  --color-surface-2: #131c2e;
-  --color-border: #1f2a40;
-  --color-text: #e2e8f0;
-  --color-muted: #8492a6;
-  --color-accent: #2dd4bf;
-  --color-up: #22c55e;
-  --color-down: #f43f5e;
-  --color-warn: #f59e0b;
+/*
+ * Ticker Terminal design tokens.
+ * Colors are CSS variables so light/dark themes can swap them at runtime.
+ * Use them as Tailwind classes, e.g. bg-surface, text-muted, text-up, border-border.
+ */
+:root {
+  --canvas: #ffffff;
+  --surface: #f5f7f9;
+  --surface-hover: #eceff3;
+  --border: #e3e7ec;
+  --text: #0f141a;
+  --muted: #66707d;
+  --accent: #0f9d8f;
+  --accent-contrast: #ffffff;
+  --up: #12a150;
+  --down: #e0444c;
+  --warn: #c27c0e;
+  color-scheme: light;
+}
 
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+[data-theme='dark'] {
+  --canvas: #0a0d12;
+  --surface: #141920;
+  --surface-hover: #1c232c;
+  --border: #232b35;
+  --text: #f3f5f7;
+  --muted: #8d97a5;
+  --accent: #2dd4bf;
+  --accent-contrast: #04211d;
+  --up: #2ccb6f;
+  --down: #ff5c63;
+  --warn: #f5a524;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-warn: var(--warn);
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
 html,
 body,
 #root {
-  height: 100%;
+  min-height: 100%;
 }
 
 body {
   @apply bg-canvas text-text font-sans antialiased;
+  transition:
+    background-color 150ms,
+    color 150ms;
 }
 
-/* Numbers line up in columns (tabular figures). */
+/* Numbers keep the clean sans font but line up in columns (tabular figures). */
 .num {
-  @apply font-mono;
   font-variant-numeric: tabular-nums;
 }

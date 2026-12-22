@@ -265,10 +265,14 @@ ticker-terminal/
 - Covers: every key stat, every indicator, order types, short selling, margin, P&L terms, economic series, screener fields.
 
 ### 6.12 Look & feel
-- Dark theme, dense layout, monospace numbers (tabular figures), green/red for up/down with a color-blind-friendly option.
-- Original Ticker Terminal branding (no copying another product's logo or color scheme).
-- Persistent top bar: logo, ticker search, market status (Open/Closed + countdown), notification bell.
-- Left nav: Home · Market · Economy · Portfolio · Watchlists · Screener · Alerts · Settings.
+Clean, high-readability design in the spirit of modern retail brokerage apps, with Ticker Terminal's own branding (teal accent, own logo):
+- **Light and dark themes** with a toggle (follows the OS setting until you choose; choice is remembered).
+- **Top navigation bar:** logo, ticker search, page links, backend status, theme toggle, settings gear.
+- **One centered content column** (max ~1280px) with generous white space and few borders.
+- **Hero numbers:** the key figure (account value, stock price) is large and bold, with the change underneath in green/red.
+- **Chart + range pills** (1D · 1W · 1M · 3M · YTD · 1Y · ALL) as the main element of Home and Security pages.
+- **Right rail** for secondary info (watchlist, key stats), sticky on wide screens.
+- Tabular figures so numbers line up; green/red for up/down with a color-blind-friendly option (later).
 
 ---
 
