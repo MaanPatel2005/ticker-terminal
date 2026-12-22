@@ -29,6 +29,8 @@ from app.services.market_data import MarketDataService
 from app.services.market_overview import MarketOverviewService
 from app.services.news import NewsService
 from app.services.symbols import SymbolDirectory
+from app.services.trading import TradingService
+from app.services.watchlists import WatchlistService
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
@@ -91,3 +93,13 @@ def get_econ_service() -> EconService:
         providers.append(FredApiProvider(key))
     providers.append(FredCsvProvider())
     return EconService(providers, TTLCache(max_entries=128))
+
+
+@lru_cache
+def get_trading_service() -> TradingService:
+    return TradingService(get_market_data_service())
+
+
+@lru_cache
+def get_watchlist_service() -> WatchlistService:
+    return WatchlistService(get_symbol_directory())

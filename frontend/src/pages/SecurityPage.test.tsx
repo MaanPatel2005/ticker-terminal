@@ -23,10 +23,12 @@ describe('SecurityPage', () => {
     renderAt('aapl')
 
     expect(await screen.findByRole('heading', { name: 'Apple Inc. · AAPL' })).toBeInTheDocument()
-    expect(screen.getByText('$200.00')).toBeInTheDocument()
-    expect(screen.getByText('+$2.00 (+1.01%)')).toBeInTheDocument()
-    expect(screen.getByText('today')).toBeInTheDocument()
-    expect(screen.getByText(/ET · delayed/)).toBeInTheDocument()
+    // Scoped to the price header: the trade panel also shows the market price.
+    const header = screen.getByRole('region', { name: 'AAPL price' })
+    expect(within(header).getByText('$200.00')).toBeInTheDocument()
+    expect(within(header).getByText('+$2.00 (+1.01%)')).toBeInTheDocument()
+    expect(within(header).getByText('today')).toBeInTheDocument()
+    expect(within(header).getByText(/ET · delayed/)).toBeInTheDocument()
 
     const stats = screen.getByRole('region', { name: 'Key stats' })
     expect(within(stats).getByText('$4.97T')).toBeInTheDocument()

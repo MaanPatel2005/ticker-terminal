@@ -7,7 +7,7 @@
 |---|---|
 | **Owner / PM** | You |
 | **Developer** | Claude |
-| **Status** | Phase 3 complete — Phase 4 next |
+| **Status** | Phase 4a complete — Phase 4b next |
 | **Last updated** | 2026-12-21 |
 
 ---
@@ -64,6 +64,10 @@
 | D29 | S&P 500 snapshot | One batch download for all 503 stocks, served stale-while-revalidate (5 min when trading, 30 min when closed) | The download takes 10–15 s; pages should never wait on it after the first load |
 | D30 | Economic data source | FRED public CSV (no key); the FRED API is used first when `FRED_API_KEY` is set | Works with zero setup |
 | D31 | Index quotes | Real index symbols (^GSPC, ^IXIC, ^DJI, ^RUT, ^VIX) for levels; each card links to the ETF that tracks it for charts | Indexes are not tradable; the ETFs already have full stock pages |
+| D32 | Money storage | Exact decimals everywhere; a `Money` column type stores decimal strings on SQLite and NUMERIC on Postgres; the API sends money as strings | Floats drift by fractions of a cent |
+| D33 | Schema changes | Alembic migrations, applied automatically on startup; a test fails if models and migrations drift apart | Safe upgrades and an easy Postgres switch |
+| D34 | Queued orders | Market orders placed outside regular hours wait and fill at the next open (job runs every 60 s); queued buys reserve estimated cost × 1.05 | Realistic, and buying power cannot be spent twice |
+| D35 | Phase 4 split | 4a (this): account, market orders, positions, history, reset, watchlists. 4b: limit/stop orders, shorts, day/GTC. 4c: equity snapshots and performance vs SPY | Smaller, reviewable PRs |
 
 ---
 

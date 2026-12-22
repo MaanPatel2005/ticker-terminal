@@ -94,6 +94,13 @@ export function formatDate(iso: string, monthly = false): string {
   })
 }
 
+/** API money values are exact decimal strings; convert for display only. */
+export function num(value: string | number | null | undefined): number | null {
+  if (value == null) return null
+  const n = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
 /** Tailwind text class for a change: green up, red down, muted flat. */
 export function trendClass(value: number): string {
   if (value > 0) return 'text-up'

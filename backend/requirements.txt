@@ -6,3 +6,6 @@ yfinance==0.2.*
 pandas==2.*
 httpx==0.28.*
 pandas-market-calendars==5.*
+sqlalchemy==2.*
+alembic==1.*
+apscheduler==3.*

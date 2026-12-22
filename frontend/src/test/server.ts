@@ -3,6 +3,7 @@ import { setupServer } from 'msw/node'
 
 import { makeHistory, makeNews, makeProfile, makeQuote, makeStatement, SYMBOLS } from './fixtures'
 import { CURVES, ECON, INDICES, SECTORS, SNAPSHOT, STATUS } from './overviewFixtures'
+import { tradingHandlers } from './tradingStore'
 
 /** Default fake backend used by every test (override per test with server.use). */
 export const handlers = [
@@ -74,5 +75,7 @@ handlers.push(
   ),
   http.get('/api/econ/yield-curve', () => HttpResponse.json(CURVES)),
 )
+
+handlers.push(...tradingHandlers)
 
 export const server = setupServer(...handlers)

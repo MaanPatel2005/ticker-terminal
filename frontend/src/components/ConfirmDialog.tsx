@@ -1,0 +1,69 @@
+import { useEffect, useRef } from 'react'
+
+interface Props {
+  title: string
+  children: React.ReactNode
+  confirmLabel: string
+  onConfirm: () => void
+  onCancel: () => void
+  busy?: boolean
+  danger?: boolean
+}
+
+/** A small modal for confirming an action. Escape or the backdrop cancels. */
+export function ConfirmDialog({
+  title,
+  children,
+  confirmLabel,
+  onConfirm,
+  onCancel,
+  busy,
+  danger,
+}: Props) {
+  const confirmRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    confirmRef.current?.focus()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCancel()
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onCancel])
+
+  return (
+    <div
+      className="fixed inset-0 z-40 grid place-items-center bg-black/40 p-4"
+      onMouseDown={onCancel}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onMouseDown={(e) => e.stopPropagation()}
+        className="rise-in w-full max-w-sm rounded-2xl border border-hairline bg-card p-6 shadow-float"
+      >
+        <h2 className="text-lg font-medium">{title}</h2>
+        <div className="mt-3 text-sm text-secondary">{children}</div>
+        <div className="mt-6 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="h-10 rounded-lg px-4 text-sm text-secondary transition-colors duration-150 ease-soft hover:bg-raised hover:text-text"
+          >
+            Cancel
+          </button>
+          <button
+            ref={confirmRef}
+            type="button"
+            disabled={busy}
+            onClick={onConfirm}
+            className={`h-10 rounded-lg px-4 text-sm font-medium transition-colors duration-150 ease-soft disabled:opacity-60 ${
+              danger ? 'bg-down text-white' : 'bg-text text-page'
+            }`}
+          >
+            {busy ? 'Working' : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

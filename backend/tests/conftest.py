@@ -1,3 +1,13 @@
+import os
+import tempfile
+from pathlib import Path
+
+# Before anything imports the app: use a throwaway database and no background jobs,
+# so tests never touch backend/ticker_terminal.db.
+_TEST_DB = Path(tempfile.mkdtemp(prefix="ticker-tests-")) / "test.db"
+os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB}"
+os.environ["ENABLE_JOBS"] = "false"
+
 from collections.abc import Iterator
 
 import pytest
