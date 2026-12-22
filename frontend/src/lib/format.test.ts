@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   formatChartPoint,
   formatCompact,
+  formatCountdown,
+  formatDate,
   formatNumber,
   formatPercentValue,
   formatRelative,
@@ -82,5 +84,20 @@ describe('Phase 2 formats', () => {
     expect(formatRelative(new Date('2026-06-15T19:48:00Z'), now)).toBe('12m ago')
     expect(formatRelative(new Date('2026-06-15T17:00:00Z'), now)).toBe('3h ago')
     expect(formatRelative(new Date('2026-06-12T17:00:00Z'), now)).toBe('Jun 12')
+  })
+})
+
+describe('Phase 3 formats', () => {
+  it('formats countdowns', () => {
+    const now = new Date('2026-12-22T06:35:00Z')
+    expect(formatCountdown(new Date('2026-12-22T14:30:00Z'), now)).toBe('7h 55m')
+    expect(formatCountdown(new Date('2026-12-22T06:47:00Z'), now)).toBe('12m')
+    expect(formatCountdown(new Date('2026-12-24T10:35:00Z'), now)).toBe('2d 4h')
+    expect(formatCountdown(new Date('2026-12-21T00:00:00Z'), now)).toBe('0m')
+  })
+
+  it('formats data dates without time-zone drift', () => {
+    expect(formatDate('2026-12-01')).toBe('Dec 1, 2026')
+    expect(formatDate('2026-11-01', true)).toBe('Nov 2026')
   })
 })

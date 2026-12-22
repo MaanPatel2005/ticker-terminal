@@ -7,7 +7,7 @@
 |---|---|
 | **Owner / PM** | You |
 | **Developer** | Claude |
-| **Status** | Phase 2 complete — Phase 3 next |
+| **Status** | Phase 3 complete — Phase 4 next |
 | **Last updated** | 2026-12-21 |
 
 ---
@@ -60,6 +60,10 @@
 | D25 | Phase 2 sources | Profiles: yfinance → Finnhub. Statements: SEC EDGAR (when `SEC_USER_AGENT` is set) → yfinance. News: Finnhub (when key is set) → yfinance | Works with zero setup; better sources switch on when configured |
 | D26 | Stock page layout | One scrolling page (chart, About, Financials, News) instead of tabs | Easier to read; matches the approved design direction |
 | D27 | Statement periods | Show the 5 latest fiscal years or 8 latest quarters; derive missing quarters (incl. Q4) from SEC year-to-date totals; hide empty rows/periods | 10-Qs report cash flow year-to-date and Q4 is never filed on its own |
+| D28 | Heat map layout | Equal-size tiles grouped by sector, instead of a treemap sized by market cap | Market caps for 500 stocks need ~500 extra calls; sizing by cap can come with the Phase 5 nightly snapshot |
+| D29 | S&P 500 snapshot | One batch download for all 503 stocks, served stale-while-revalidate (5 min when trading, 30 min when closed) | The download takes 10–15 s; pages should never wait on it after the first load |
+| D30 | Economic data source | FRED public CSV (no key); the FRED API is used first when `FRED_API_KEY` is set | Works with zero setup |
+| D31 | Index quotes | Real index symbols (^GSPC, ^IXIC, ^DJI, ^RUT, ^VIX) for levels; each card links to the ETF that tracks it for charts | Indexes are not tradable; the ETFs already have full stock pages |
 
 ---
 
@@ -213,10 +217,10 @@ ticker-terminal/
 - General market news on the Home page.
 
 ### 6.5 Market overview
-- Major indices via ETFs and index symbols: S&P 500, Nasdaq-100, Dow, Russell 2000, VIX.
+- Major indices: S&P 500, Nasdaq Composite, Dow, Russell 2000, VIX (index levels; charts via SPY, QQQ, DIA, IWM).
 - Sector performance using the 11 SPDR sector ETFs (XLK, XLF, XLE…).
 - Top gainers / losers / most active within the S&P 500.
-- Sector heat map (treemap sized by market cap, colored by % change).
+- Sector heat map (equal tiles grouped by sector, colored by % change; see D28).
 
 ### 6.6 Economic data
 - Yield curve (3M, 2Y, 5Y, 10Y, 30Y Treasuries), plus the 10Y–2Y spread.

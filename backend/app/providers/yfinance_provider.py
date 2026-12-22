@@ -285,3 +285,53 @@ class YFinanceProvider:
         if not items:
             raise ProviderError("yfinance returned no news")
         return sorted(items, key=lambda i: i.published_at, reverse=True)[:limit]
+
+    # ---- Phase 3: many symbols at once --------------------------------------
+    def get_daily_bars(self, symbols: list[str], period: str) -> dict[str, list[Bar]]:
+        """Daily bars for many symbols in one batch download. Keys use our symbols."""
+        to_ours = {to_yahoo_symbol(s): s for s in symbols}
+        try:
+            frame = yf.download(
+                list(to_ours),
+                period=period,
+                interval="1d",
+                group_by="ticker",
+                auto_adjust=True,
+                threads=True,
+                progress=False,
+            )
+        except Exception as exc:
+            raise ProviderError(f"yfinance batch download failed: {exc}") from exc
+        if frame is None or frame.empty:
+            raise ProviderError("yfinance batch download returned nothing")
+
+        # Batch downloads come back with dates but no time zone. A naive midnight
+        # would be read as UTC (the evening before in New York), so pin it to ET.
+        if frame.index.tz is None:
+            frame.index = frame.index.tz_localize("America/New_York")
+
+        out: dict[str, list[Bar]] = {}
+        tickers = set(frame.columns.get_level_values(0))
+        for yahoo, ours in to_ours.items():
+            if yahoo not in tickers:
+                continue
+            bars = []
+            for ts, row in frame[yahoo].iterrows():
+                close = _num(row.get("Close"))
+                if close is None:
+                    continue
+                bars.append(
+                    Bar(
+                        time=int(ts.timestamp()),
+                        open=_num(row.get("Open")) or close,
+                        high=_num(row.get("High")) or close,
+                        low=_num(row.get("Low")) or close,
+                        close=close,
+                        volume=int(_num(row.get("Volume")) or 0),
+                    )
+                )
+            if bars:
+                out[ours] = bars
+        if not out:
+            raise ProviderError("yfinance batch download had no usable bars")
+        return out

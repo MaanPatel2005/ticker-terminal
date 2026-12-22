@@ -223,6 +223,88 @@ export const GLOSSARY = {
     why: 'The basis for return on equity and price-to-book ratios.',
     watch: 'Large buybacks can push equity low or even negative at very profitable companies.',
   },
+  market_hours: {
+    title: 'Market hours',
+    what: 'US stock exchanges trade 9:30 AM to 4:00 PM Eastern on weekdays, except market holidays. Pre-market runs from 4:00 AM and after-hours until 8:00 PM.',
+    why: 'Prices outside regular hours move on thin volume, so they can jump more than usual.',
+  },
+  index: {
+    title: 'Stock index',
+    what: 'A number that tracks the combined price of a group of stocks, like the 500 large companies in the S&P 500.',
+    why: 'Indexes are the scoreboard for “the market” and the benchmark most investors compare themselves with.',
+    watch: 'You cannot buy an index directly. ETFs like SPY or QQQ track them.',
+  },
+  vix: {
+    title: 'VIX',
+    what: 'The Cboe Volatility Index: how much movement options traders expect from the S&P 500 over the next 30 days.',
+    why: 'Often called the fear gauge. It tends to rise when stocks fall sharply. Readings around 12 to 20 are calm, above 30 is stressed.',
+    watch: 'It measures expected movement in either direction, not which way the market will go.',
+  },
+  breadth: {
+    title: 'Market breadth',
+    what: 'How many stocks rose versus fell today.',
+    why: 'An index can rise on a few giant companies while most stocks fall. Breadth shows whether a move is broad or narrow.',
+  },
+  movers: {
+    title: 'Top movers',
+    what: 'The S&P 500 stocks with the biggest percentage gains and losses since the previous close.',
+    why: 'Large moves usually have a story behind them, such as earnings, news, or an analyst call. They are a quick way to see what is driving the day.',
+  },
+  most_active: {
+    title: 'Most active',
+    what: 'The stocks with the highest number of shares traded today.',
+    why: 'Heavy trading shows where attention and money are flowing.',
+    watch: 'Low-priced stocks trade more shares for the same dollar amount.',
+  },
+  heat_map: {
+    title: 'Heat map',
+    what: 'Every S&P 500 stock as a tile, grouped by sector and colored by today’s change: green for up, red for down, deeper for bigger moves.',
+    why: 'Shows at a glance whether the whole market moved together or only certain sectors.',
+  },
+  sector_returns: {
+    title: 'Sector performance',
+    what: 'Returns of the 11 S&P 500 sectors over a period, measured with their SPDR sector ETFs.',
+    why: 'Leading sectors hint at what investors expect. Defensive sectors like utilities and staples often lead when investors are cautious.',
+  },
+  yield_curve: {
+    title: 'Yield curve',
+    what: 'The interest rates on US Treasury bonds from 1 month to 30 years, plotted from shortest to longest.',
+    why: 'Normally longer bonds pay more. The shape shows what bond investors expect for growth, inflation, and Fed policy.',
+    watch:
+      'When short rates rise above long rates the curve is “inverted”, which has come before many recessions, though with a long and variable delay.',
+  },
+  yield_spread: {
+    title: '10-year minus 2-year spread',
+    what: 'The 10-year Treasury yield minus the 2-year yield, in percentage points.',
+    why: 'Below zero means the curve is inverted, one of the most watched recession signals.',
+  },
+  fed_funds: {
+    title: 'Fed funds rate',
+    what: 'The interest rate banks charge each other overnight, which the Federal Reserve steers to set monetary policy.',
+    why: 'It drives borrowing costs across the economy. Higher rates usually weigh on stock valuations, especially growth stocks.',
+  },
+  cpi: {
+    title: 'Inflation (CPI)',
+    what: 'How much the prices of a typical basket of consumer goods and services rose versus a year earlier.',
+    how: 'Consumer Price Index this month ÷ the same month last year − 1.',
+    why: 'The Fed targets about 2% inflation. Higher inflation usually means higher interest rates.',
+  },
+  unemployment: {
+    title: 'Unemployment rate',
+    what: 'The share of people in the labor force who are looking for work but do not have a job.',
+    why: 'A rising rate can signal a slowing economy. A very low rate can push wages and inflation up.',
+  },
+  gdp: {
+    title: 'Real GDP growth',
+    what: 'How fast the economy’s total output grew in a quarter, adjusted for inflation and shown at a yearly pace.',
+    why: 'Two negative quarters in a row is a common rule of thumb for a recession.',
+    watch: 'First estimates are often revised months later.',
+  },
+  treasury_10y: {
+    title: '10-year Treasury yield',
+    what: 'The interest rate the US government pays to borrow for 10 years.',
+    why: 'A benchmark for mortgages and corporate loans, and a key input when investors value stocks. Rising yields make stocks comparatively less attractive.',
+  },
 } satisfies Record<string, GlossaryEntry>
 
 export type GlossaryTerm = keyof typeof GLOSSARY

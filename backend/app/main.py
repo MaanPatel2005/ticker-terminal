@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routers import company, health, market
+from app.api.routers import company, health, market, overview
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.providers.base import ProviderError
@@ -48,6 +48,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/api")
     app.include_router(market.router, prefix="/api")
     app.include_router(company.router, prefix="/api")
+    app.include_router(overview.router, prefix="/api")
     return app
 
 
